@@ -9,6 +9,9 @@
 | `postgres` | `docker.io/library/postgres:17-alpine` | `5432` | Application data |
 | `rabbitmq` | `docker.io/library/rabbitmq:4-alpine` | `5672` | Notification event transport |
 | `keys` | `docker.io/library/alpine:3.22` | None | Copies JWT keys into a protected shared volume |
+| `media-config` | `docker.io/library/alpine:3.22` | None | One-shot: builds the SeaweedFS S3 identity file from the media secret files |
+| `seaweedfs` | `docker.io/chrislusf/seaweedfs:4.53` | None | S3-compatible post-image storage (private to the Compose network) |
+| `media-init` | `docker.io/chrislusf/seaweedfs:4.53` | None | One-shot: creates the private `post-images` bucket |
 | `backend` | Root `Dockerfile` (prebuilt as `localhost/project-one:sha-…`) | `8080` | Go API and notification consumer; health-checked through `/status` |
 | `frontend` | `web/Dockerfile` | `3000` | Next.js standalone server |
 | `prometheus` | `docker.io/prom/prometheus:v3.7.3` | `9090` | Scrapes the API `/metrics` endpoint and stores measurements |
@@ -16,7 +19,7 @@
 | `alloy` | `docker.io/grafana/alloy:v1.19.2` | None | Filters and forwards backend container logs |
 | `grafana` | `docker.io/grafana/grafana:12.2.0` | `3001` | Serves metrics dashboards and Loki Explore |
 
-PostgreSQL, RabbitMQ, and the backend have health checks. The backend starts only after the database and broker are healthy and JWT key preparation has completed; Prometheus starts after the backend container is created and Grafana after Prometheus. The frontend starts after the backend container is created. The backend probe uses Alpine's built-in `wget` to request `/status`.
+PostgreSQL, RabbitMQ, SeaweedFS, and the backend have health checks. The backend starts only after the database and broker are healthy, JWT key preparation has completed, and the `post-images` bucket exists; Prometheus starts after the backend container is created and Grafana after Prometheus. The frontend starts after the backend container is created. The backend probe uses Alpine's built-in `wget` to request `/status`.
 
 ## Prerequisites
 
@@ -24,6 +27,7 @@ PostgreSQL, RabbitMQ, and the backend have health checks. The backend starts onl
 - A Compose provider for `podman compose`: either `docker-compose` (standalone binary, no Docker engine required) or `podman-compose`, for example `brew install docker-compose` or `brew install podman-compose`
 - An RSA private/public key pair at `configs/keys/jwt-private.pem` and `configs/keys/jwt-public.pem`
 - A local monitoring password secret and a Grafana administrator password (see [Observability](#observability))
+- Media storage access and secret key files (see [Media storage](#media-storage))
 
 Generate development keys from the repository root:
 
@@ -34,6 +38,51 @@ openssl pkey -in configs/keys/jwt-private.pem -pubout -out configs/keys/jwt-publ
 ```
 
 The key directory is ignored by Git. Do not commit private keys.
+
+## Media storage
+
+Post images are stored in SeaweedFS, an S3-compatible object store, through the backend's `s3` media driver. MinIO was the original choice, but its container images can no longer be pulled anonymously from `docker.io/minio/minio` or `quay.io/minio/minio`. The backend talks plain S3 (`minio-go`), so any S3-compatible store works by changing only this Compose file.
+
+### Secrets
+
+Create the access and secret key files once. The directory is ignored by Git; never commit these files or put their contents in environment variables:
+
+```bash
+mkdir -p deployments/media/secrets
+printf '%s' "projectone-$(openssl rand -hex 6)" > deployments/media/secrets/media-access-key
+openssl rand -hex 32 | tr -d '\n' > deployments/media/secrets/media-secret-key
+# The backend runs as UID 65532, so like the monitoring secret the files
+# must stay readable inside the containers.
+chmod 644 deployments/media/secrets/media-access-key deployments/media/secrets/media-secret-key
+```
+
+The backend receives only the file paths (`MEDIA_STORAGE_S3_ACCESS_KEY_FILE`, `MEDIA_STORAGE_S3_SECRET_KEY_FILE`). On every start, `media-config` writes the SeaweedFS identity file into the `media-config` volume (mode 600). That file defines one identity, `projectone-media`, that may only read, write, and list the `post-images` bucket. With an identity configured, SeaweedFS refuses anonymous requests.
+
+To rotate the keys, replace both files and recreate `media-config`, `seaweedfs`, and `backend`.
+
+### Bucket and access
+
+`media-init` creates the private `post-images` bucket and is safe to re-run. SeaweedFS publishes no host port: images reach browsers only through `GET /media/images/{id}/{variant}` on the API and the frontend's `/api/media/...` route. The API decides on every request whether an image is still visible, so a removed image or the image of a deleted post stops being served immediately, and caches drop it within 60 seconds.
+
+### Readiness and failures
+
+Media storage is deliberately **not** part of `/status`. Post, feed, and list reads never touch it, and posts render with alt text in place of an image that cannot load. A storage outage therefore makes image uploads fail (`503 media-storage-unavailable`) and images unavailable, but it does not take the API out of service. Watch `projectone_post_image_storage_failures_total` and the **Post images** row of the Project One Health dashboard instead. If SeaweedFS is unreachable at startup, the backend logs a warning and keeps running.
+
+### Cleanup and retention
+
+A media janitor in the backend runs every `MEDIA_STORAGE_CLEANUP_INTERVAL` (default 5m). It deletes the stored bytes of discarded uploads, uploads left unattached for `MEDIA_STORAGE_UNATTACHED_TTL` (default 24h), and images removed from posts or belonging to deleted posts, and then deletes their `post_images` rows. When storage deletion fails, the rows are kept and retried on the next run.
+
+### Backups and rollback
+
+Image bytes live in the `media-data` volume and their metadata in PostgreSQL (`post_images`). Back up both together. Rolling back migration `000028` drops `post_images`, which leaves every stored object untracked. After such a rollback, empty the bucket, or remove the `media-data` volume once you are sure no images are needed.
+
+### Image versions
+
+`docker.io/chrislusf/seaweedfs:4.53` is pinned. Update it deliberately and re-run `podman compose -f deployments/compose.yml config -q`.
+
+### Backend image
+
+`backend` runs the prebuilt image named in `compose.yml`. Post images need a backend build that contains feature 009. After `make podman-build`, update the `image:` line to the new `localhost/project-one:sha-…` tag, otherwise the stack runs the old code with the new `MEDIA_STORAGE_*` settings.
 
 ## Observability
 
@@ -108,7 +157,7 @@ Consumers deduplicate by event ID, so requeueing an event that was in fact deliv
 
 ### Aggregated application logs
 
-Alloy discovers only the Compose `backend` service, parses its JSON records, rebuilds each outgoing event from a safe field allowlist, applies secret filtering, and sends it to Loki. Loki is private to the Compose network and has no host-published port. The backend writes only to stderr and neither starts nor waits on Loki or Alloy.
+Alloy discovers only the Compose `backend` service, parses its JSON records, rebuilds each outgoing event from a safe field allowlist (`timestamp`, `level`, `message`, `instance_id`, `request_id`, `method`, `route`, `status`, `duration_ms`, `error_code`, `failure_category`, `error`, and the bounded post-image fields `result`, `reason`, `operation`, and `count`), applies secret filtering, and sends it to Loki. Loki is private to the Compose network and has no host-published port. The backend writes only to stderr and neither starts nor waits on Loki or Alloy.
 
 Open the provisioned **Project One Logs** dashboard in Grafana for log and error counts, a level trend, recent warnings and errors, and the latest backend events. Its counts follow the selected time range; expand a log line to inspect its structured fields and `request_id`.
 
@@ -201,7 +250,7 @@ For schema changes against an existing `postgres-data` volume, run the migration
 make migrate-up dsn='postgres://<user>:<password>@localhost:5432/<database>?sslmode=disable'
 ```
 
-The stack uses seven named volumes:
+The stack uses nine named volumes:
 
 - `postgres-data` for PostgreSQL data
 - `rabbitmq-data` for broker data
@@ -210,8 +259,10 @@ The stack uses seven named volumes:
 - `grafana-data` for Grafana state
 - `loki-data` for the local log store
 - `alloy-data` for collector component state (not a durable replay guarantee)
+- `media-data` for post-image objects (SeaweedFS)
+- `media-config` for the generated SeaweedFS identity file (rebuilt on every start)
 
-`make compose-down` preserves these volumes. Running `podman compose -f deployments/compose.yml down -v` deletes all seven volumes and permanently removes their local data.
+`make compose-down` preserves these volumes. Running `podman compose -f deployments/compose.yml down -v` deletes all nine volumes and permanently removes their local data.
 
 ## Container images
 

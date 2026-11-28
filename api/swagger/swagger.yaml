@@ -59,8 +59,13 @@ definitions:
   dto.CreatePostRequest:
     properties:
       content:
-        minLength: 10
         type: string
+      images:
+        items:
+          $ref: '#/definitions/dto.PostImageInput'
+        maxItems: 4
+        type: array
+        uniqueItems: true
       tags:
         items:
           type: string
@@ -68,7 +73,6 @@ definitions:
       title:
         type: string
     required:
-    - content
     - title
     type: object
   dto.CreatePostResponse:
@@ -211,6 +215,30 @@ definitions:
         type: integer
       rolloutPercentage:
         type: integer
+    type: object
+  dto.FeedPostImage:
+    properties:
+      alt_text:
+        type: string
+      height:
+        type: integer
+      id:
+        type: string
+      position:
+        type: integer
+      urls:
+        $ref: '#/definitions/dto.FeedPostImageURLs'
+      width:
+        type: integer
+    type: object
+  dto.FeedPostImageURLs:
+    properties:
+      display:
+        type: string
+      full:
+        type: string
+      thumb:
+        type: string
     type: object
   dto.FeedResponse:
     properties:
@@ -399,6 +427,63 @@ definitions:
       next_cursor:
         type: string
     type: object
+  dto.PostImageInput:
+    properties:
+      alt_text:
+        maxLength: 300
+        type: string
+      upload_id:
+        type: string
+    required:
+    - upload_id
+    type: object
+  dto.PostImageResponse:
+    properties:
+      alt_text:
+        type: string
+      height:
+        type: integer
+      id:
+        type: string
+      position:
+        type: integer
+      urls:
+        $ref: '#/definitions/dto.PostImageURLs'
+      width:
+        type: integer
+    type: object
+  dto.PostImageURLs:
+    properties:
+      display:
+        type: string
+      full:
+        type: string
+      thumb:
+        type: string
+    type: object
+  dto.PostImageUpdateInput:
+    properties:
+      alt_text:
+        maxLength: 300
+        type: string
+      id:
+        type: string
+      upload_id:
+        type: string
+    type: object
+  dto.PostImageUploadResponse:
+    properties:
+      content_type:
+        type: string
+      expires_at:
+        type: string
+      height:
+        type: integer
+      upload_id:
+        type: string
+      width:
+        type: integer
+    type: object
   dto.PostItem:
     properties:
       author:
@@ -409,6 +494,12 @@ definitions:
         type: string
       id:
         type: integer
+      images:
+        description: Images is omitted for posts without images, keeping their JSON
+          unchanged.
+        items:
+          $ref: '#/definitions/dto.FeedPostImage'
+        type: array
       like_count:
         type: integer
       tags:
@@ -434,6 +525,12 @@ definitions:
         type: string
       id:
         type: integer
+      images:
+        description: Images is omitted for posts without images, keeping their JSON
+          unchanged.
+        items:
+          $ref: '#/definitions/dto.PostImageResponse'
+        type: array
       like_count:
         type: integer
       message:
@@ -594,6 +691,11 @@ definitions:
     properties:
       content:
         type: string
+      images:
+        items:
+          $ref: '#/definitions/dto.PostImageUpdateInput'
+        maxItems: 4
+        type: array
       title:
         type: string
     type: object
@@ -1086,6 +1188,49 @@ paths:
       summary: Liveness probe
       tags:
       - health
+  /media/images/{id}/{variant}:
+    get:
+      description: Streams one variant (thumb ≤640 px, display ≤1280 px, full ≤4096
+        px) of an image attached to a visible post. Pending uploads, removed images,
+        and images of deleted posts are not found. Responses may be cached for at
+        most 60 seconds.
+      parameters:
+      - description: Image ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Variant
+        enum:
+        - thumb
+        - display
+        - full
+        in: path
+        name: variant
+        required: true
+        type: string
+      produces:
+      - image/jpeg
+      - image/png
+      responses:
+        "200":
+          description: OK
+          schema:
+            type: file
+        "304":
+          description: Not modified
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+      summary: Get a post image
+      tags:
+      - posts
+      - images
   /notifications:
     get:
       consumes:
@@ -1238,6 +1383,8 @@ paths:
     post:
       consumes:
       - application/json
+      description: Creates a post. Content needs at least 10 characters unless at
+        least one uploaded image is attached; images keep the given order.
       parameters:
       - description: Post details
         in: body
@@ -1258,6 +1405,14 @@ paths:
             $ref: '#/definitions/dto.ProblemDetail'
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
           schema:
             $ref: '#/definitions/dto.ProblemDetail'
         "500":
@@ -1288,6 +1443,10 @@ paths:
             $ref: '#/definitions/dto.ProblemDetail'
         "401":
           description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "403":
+          description: Forbidden
           schema:
             $ref: '#/definitions/dto.ProblemDetail'
         "404":
@@ -1335,6 +1494,9 @@ paths:
     put:
       consumes:
       - application/json
+      description: Updates the caller's own post. Omit images to keep them; send the
+        complete ordered list to add (upload_id), remove, reorder, or re-describe
+        (id) them.
       parameters:
       - description: Post ID
         in: path
@@ -1368,6 +1530,10 @@ paths:
             $ref: '#/definitions/dto.ProblemDetail'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
           schema:
             $ref: '#/definitions/dto.ProblemDetail'
         "500":
@@ -1531,6 +1697,102 @@ paths:
       tags:
       - posts
       - likes
+  /posts/images:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Uploads one JPEG, PNG, or WebP image (at most 5 MB and 50 megapixels)
+        as a pending upload. Format is detected from the content; the file name and
+        declared type are ignored. Location and camera metadata are removed. The upload
+        is never served until it is attached to a post, and expires after 24 hours
+        otherwise.
+      parameters:
+      - description: Image file
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.PostImageUploadResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "413":
+          description: Request Entity Too Large
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "415":
+          description: Unsupported Media Type
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Upload a post image
+      tags:
+      - posts
+      - images
+  /posts/images/{id}:
+    delete:
+      description: Discards the caller's own image upload that is not attached to
+        a post. Discarding twice succeeds. Unknown uploads, other users' uploads,
+        and attached images are not found.
+      parameters:
+      - description: Upload ID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Discard a pending upload
+      tags:
+      - posts
+      - images
   /status:
     get:
       description: Reports whether the application can serve normal user traffic,

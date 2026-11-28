@@ -9,6 +9,22 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Added
 
+- Post images. Authors can attach up to 4 JPEG, PNG, or WebP images (5 MB and
+  50 megapixels each, optional alt text up to 300 characters) when creating a
+  post, and add, remove, reorder, or re-describe them when editing. Uploads go
+  to `POST /posts/images`; images are served from
+  `GET /media/images/{id}/{variant}` (`thumb`, `display`, `full`) and appear
+  additively as `images` in post, post-list, user-post, and feed responses
+  (omitted for text-only posts, whose JSON is unchanged). Location, camera,
+  and other embedded metadata are removed by re-encoding. The capability is
+  gated by the `post-images` feature flag (off until an operator creates and
+  enables it). Migration `000028` adds `post_images`; configure storage with
+  `MEDIA_STORAGE_*` (see `configs/config.yaml.example` and
+  `deployments/README.md`).
+- `projectone_post_image_*` metrics for upload results, rejection reasons,
+  storage failures, cleanup, and processing time, with a **Post images** row on
+  the Project One Health dashboard.
+
 - The notification outbox parks an event as failed after 60 delivery attempts
   (about an hour of broker failure) instead of retrying it forever, and an
   hourly cleanup deletes published events after 7 days. Migration `000027`
@@ -28,6 +44,20 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `Retry-After`, and the login page shows the message inline.
 
 ### Changed
+
+- The Alloy log allowlist (`stage.template` in `deployments/alloy/config.alloy`)
+  is active again; it had been commented out, which let unlisted fields such
+  as `path` and `user` reach Loki. Error logs for post-image routes now record
+  the route template instead of the raw path (which contains image IDs) and
+  omit the user.
+
+- `PUT /posts/{id}` and `DELETE /posts/{id}` by someone other than the author
+  now return `403` Problem Details (`PERMISSION_DENIED`, "You can only change
+  your own posts.") instead of `500`. The Swagger contract already documented
+  `403`; the error was previously unmapped.
+- `POST /posts` accepts a post without body text when it has at least one
+  image. Text-only posts keep the existing rule (content of at least 10
+  characters) and the same validation errors.
 
 - Switched container tooling from Docker to Podman. Compose runs through
   `podman compose`, `make podman-build` replaces `make docker-build`, image

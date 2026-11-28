@@ -12,6 +12,7 @@ import (
 	"github.com/billykore/project-one/internal/publishing/domain"
 	"github.com/billykore/project-one/internal/testkit/mocks"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"go.uber.org/mock/gomock"
 )
 
@@ -25,7 +26,7 @@ func TestPostCommandUseCase_CreatePost(t *testing.T) {
 	mockPublisher := mocks.NewMockPublisher(ctrl)
 	mockLog := mocks.NewMockLogger(ctrl)
 	mockEvaluator := mocks.NewMockFeatureFlagEvaluator(ctrl)
-	svc := NewPostCommandUseCase(mockRepo, mockLikeRepo, mockUserRepo, mockPublisher, mockLog, mockEvaluator)
+	svc := NewPostCommandUseCase(mockRepo, mockLikeRepo, mockUserRepo, mockPublisher, mockLog, mockEvaluator, noopMediaMetrics{})
 
 	ctx := context.Background()
 	user := &auth.Principal{ID: 42, Username: "testuser"}
@@ -45,7 +46,7 @@ func TestPostCommandUseCase_CreatePost(t *testing.T) {
 		mockLog.EXPECT().Info(ctx, "post created successfully", "postID", gomock.Any(), "username", user.Username)
 		mockEvaluator.EXPECT().Evaluate(ctx, "post-creation", user.Username).Return(featureflagdomain.FeatureFlagDecision{Key: "post-creation", Enabled: true, Source: featureflagdomain.SourceEnabledAll})
 
-		post, err := svc.CreatePost(ctx, user, title, content, tags)
+		post, err := svc.CreatePost(ctx, user, domain.NewPostInput{Title: title, Content: content, Tags: tags})
 
 		assert.NoError(t, err)
 		assert.NotNil(t, post)
@@ -61,7 +62,7 @@ func TestPostCommandUseCase_CreatePost(t *testing.T) {
 		mockLog.EXPECT().Error(ctx, "failed to create post", "username", user.Username, "error", gomock.Any())
 		mockEvaluator.EXPECT().Evaluate(ctx, "post-creation", user.Username).Return(featureflagdomain.FeatureFlagDecision{Key: "post-creation", Enabled: true, Source: featureflagdomain.SourceEnabledAll})
 
-		post, err := svc.CreatePost(ctx, user, title, content, tags)
+		post, err := svc.CreatePost(ctx, user, domain.NewPostInput{Title: title, Content: content, Tags: tags})
 
 		assert.Error(t, err)
 		assert.Nil(t, post)
@@ -79,8 +80,8 @@ func TestPostCommandUseCase_CreatePost_RejectsUnknownFeatureFlag(t *testing.T) {
 	mockEvaluator := mocks.NewMockFeatureFlagEvaluator(ctrl)
 	mockEvaluator.EXPECT().Evaluate(gomock.Any(), "post-creation", "testuser").Return(featureflagdomain.FeatureFlagDecision{Source: featureflagdomain.SourceUnknown})
 
-	svc := NewPostCommandUseCase(mockRepo, mockLikeRepo, mockUserRepo, mockPublisher, mockLog, mockEvaluator)
-	post, err := svc.CreatePost(context.Background(), &auth.Principal{ID: 42, Username: "testuser"}, "title", "content", nil)
+	svc := NewPostCommandUseCase(mockRepo, mockLikeRepo, mockUserRepo, mockPublisher, mockLog, mockEvaluator, noopMediaMetrics{})
+	post, err := svc.CreatePost(context.Background(), &auth.Principal{ID: 42, Username: "testuser"}, domain.NewPostInput{Title: "title", Content: "content"})
 
 	assert.Nil(t, post)
 	assert.ErrorIs(t, err, problem.ErrFeatureDisabled)
@@ -207,7 +208,7 @@ func TestPostCommandUseCase_UpdatePost(t *testing.T) {
 	mockPublisher := mocks.NewMockPublisher(ctrl)
 	mockLog := mocks.NewMockLogger(ctrl)
 	mockEvaluator := mocks.NewMockFeatureFlagEvaluator(ctrl)
-	svc := NewPostCommandUseCase(mockRepo, mockLikeRepo, mockUserRepo, mockPublisher, mockLog, mockEvaluator)
+	svc := NewPostCommandUseCase(mockRepo, mockLikeRepo, mockUserRepo, mockPublisher, mockLog, mockEvaluator, noopMediaMetrics{})
 
 	ctx := context.Background()
 	username := "testuser"
@@ -229,7 +230,7 @@ func TestPostCommandUseCase_UpdatePost(t *testing.T) {
 		})
 		mockLog.EXPECT().Info(ctx, "post updated successfully", "postID", postID, "userID", userID)
 
-		post, err := svc.UpdatePost(ctx, userID, postID, newTitle, newContent)
+		post, err := svc.UpdatePost(ctx, &auth.Principal{ID: userID}, postID, domain.PostUpdateInput{Title: newTitle, Content: newContent})
 
 		assert.NoError(t, err)
 		assert.Equal(t, newTitle, post.Title)
@@ -248,7 +249,7 @@ func TestPostCommandUseCase_UpdatePost(t *testing.T) {
 		})
 		mockLog.EXPECT().Info(ctx, "post updated successfully", "postID", postID, "userID", userID)
 
-		post, err := svc.UpdatePost(ctx, userID, postID, newTitle, "")
+		post, err := svc.UpdatePost(ctx, &auth.Principal{ID: userID}, postID, domain.PostUpdateInput{Title: newTitle, Content: ""})
 
 		assert.NoError(t, err)
 		assert.Equal(t, newTitle, post.Title)
@@ -267,7 +268,7 @@ func TestPostCommandUseCase_UpdatePost(t *testing.T) {
 		})
 		mockLog.EXPECT().Info(ctx, "post updated successfully", "postID", postID, "userID", userID)
 
-		post, err := svc.UpdatePost(ctx, userID, postID, "", newContent)
+		post, err := svc.UpdatePost(ctx, &auth.Principal{ID: userID}, postID, domain.PostUpdateInput{Title: "", Content: newContent})
 
 		assert.NoError(t, err)
 		assert.Equal(t, initialTitle, post.Title)
@@ -277,7 +278,7 @@ func TestPostCommandUseCase_UpdatePost(t *testing.T) {
 	t.Run("not found", func(t *testing.T) {
 		mockRepo.EXPECT().Load(ctx, postID).Return(nil, domain.ErrPostNotFound)
 
-		post, err := svc.UpdatePost(ctx, userID, postID, "New Title", "New Content")
+		post, err := svc.UpdatePost(ctx, &auth.Principal{ID: userID}, postID, domain.PostUpdateInput{Title: "New Title", Content: "New Content"})
 
 		assert.Error(t, err)
 		assert.Nil(t, post)
@@ -285,7 +286,7 @@ func TestPostCommandUseCase_UpdatePost(t *testing.T) {
 	})
 
 	t.Run("invalid id", func(t *testing.T) {
-		post, err := svc.UpdatePost(ctx, userID, 0, "New Title", "New Content")
+		post, err := svc.UpdatePost(ctx, &auth.Principal{ID: userID}, 0, domain.PostUpdateInput{Title: "New Title", Content: "New Content"})
 
 		assert.Error(t, err)
 		assert.Nil(t, post)
@@ -303,7 +304,7 @@ func TestPostCommandUseCase_DeletePost(t *testing.T) {
 	mockPublisher := mocks.NewMockPublisher(ctrl)
 	mockLog := mocks.NewMockLogger(ctrl)
 	mockEvaluator := mocks.NewMockFeatureFlagEvaluator(ctrl)
-	svc := NewPostCommandUseCase(mockRepo, mockLikeRepo, mockUserRepo, mockPublisher, mockLog, mockEvaluator)
+	svc := NewPostCommandUseCase(mockRepo, mockLikeRepo, mockUserRepo, mockPublisher, mockLog, mockEvaluator, noopMediaMetrics{})
 
 	ctx := context.Background()
 	username := "testuser"
@@ -349,7 +350,7 @@ func TestPostCommandUseCase_LikePost(t *testing.T) {
 	mockPublisher := mocks.NewMockPublisher(ctrl)
 	mockLog := mocks.NewMockLogger(ctrl)
 	mockEvaluator := mocks.NewMockFeatureFlagEvaluator(ctrl)
-	svc := NewPostCommandUseCase(mockRepo, mockLikeRepo, mockUserRepo, mockPublisher, mockLog, mockEvaluator)
+	svc := NewPostCommandUseCase(mockRepo, mockLikeRepo, mockUserRepo, mockPublisher, mockLog, mockEvaluator, noopMediaMetrics{})
 
 	ctx := context.Background()
 	username := "testuser"
@@ -415,7 +416,7 @@ func TestPostCommandUseCase_UnlikePost(t *testing.T) {
 	mockPublisher := mocks.NewMockPublisher(ctrl)
 	mockLog := mocks.NewMockLogger(ctrl)
 	mockEvaluator := mocks.NewMockFeatureFlagEvaluator(ctrl)
-	svc := NewPostCommandUseCase(mockRepo, mockLikeRepo, mockUserRepo, mockPublisher, mockLog, mockEvaluator)
+	svc := NewPostCommandUseCase(mockRepo, mockLikeRepo, mockUserRepo, mockPublisher, mockLog, mockEvaluator, noopMediaMetrics{})
 
 	ctx := context.Background()
 	username := "testuser"
@@ -467,7 +468,7 @@ func TestPostCommandUseCase_PublishLikeNotificationFailures(t *testing.T) {
 	publisher := mocks.NewMockPublisher(ctrl)
 	log := mocks.NewMockLogger(ctrl)
 	evaluator := mocks.NewMockFeatureFlagEvaluator(ctrl)
-	uc := NewPostCommandUseCase(posts, likes, users, publisher, log, evaluator).(*postCommandUseCase)
+	uc := NewPostCommandUseCase(posts, likes, users, publisher, log, evaluator, noopMediaMetrics{}).(*postCommandUseCase)
 	ctx := context.Background()
 	post := &domain.Post{ID: 1, UserID: 1, Username: "owner"}
 	actor := &auth.Principal{ID: 2, Username: "liker"}
@@ -483,4 +484,297 @@ func TestPostCommandUseCase_PublishLikeNotificationFailures(t *testing.T) {
 	publisher.EXPECT().Publish(ctx, gomock.Any()).Return(errors.New("publish failed"))
 	log.EXPECT().Error(ctx, "failed to publish like notification", "error", gomock.Any())
 	assert.Error(t, uc.publishLikeNotification(ctx, post, actor))
+}
+
+// noopMediaMetrics satisfies ports.MediaMetrics for tests that do not assert metrics.
+type noopMediaMetrics struct{}
+
+func (noopMediaMetrics) ObserveUpload(domain.UploadResult, domain.UploadReason) {}
+func (noopMediaMetrics) ObserveAttachRejection(domain.AttachRejectionReason)    {}
+func (noopMediaMetrics) ObserveStorageFailure(domain.StorageOperation)          {}
+func (noopMediaMetrics) ObserveCleanup(domain.CleanupKind, int)                 {}
+func (noopMediaMetrics) ObserveProcessingDuration(float64)                      {}
+
+type createFixture struct {
+	repo      *mocks.MockPostCommandRepository
+	publisher *mocks.MockPublisher
+	log       *mocks.MockLogger
+	evaluator *mocks.MockFeatureFlagEvaluator
+	metrics   *mocks.MockMediaMetrics
+	svc       *postCommandUseCase
+}
+
+func newCreateFixture(t *testing.T) *createFixture {
+	ctrl := gomock.NewController(t)
+	f := &createFixture{
+		repo:      mocks.NewMockPostCommandRepository(ctrl),
+		publisher: mocks.NewMockPublisher(ctrl),
+		log:       mocks.NewMockLogger(ctrl),
+		evaluator: mocks.NewMockFeatureFlagEvaluator(ctrl),
+		metrics:   mocks.NewMockMediaMetrics(ctrl),
+	}
+	f.svc = NewPostCommandUseCase(f.repo, mocks.NewMockLikeRepository(ctrl), mocks.NewMockUserLookup(ctrl), f.publisher, f.log, f.evaluator, f.metrics).(*postCommandUseCase)
+	return f
+}
+
+func flag(enabled bool) featureflagdomain.FeatureFlagDecision {
+	if !enabled {
+		return featureflagdomain.FeatureFlagDecision{Enabled: false, Source: featureflagdomain.SourceDisabledAll}
+	}
+	return featureflagdomain.FeatureFlagDecision{Enabled: true, Source: featureflagdomain.SourceEnabledAll}
+}
+
+var author = &auth.Principal{ID: 42, Username: "testuser"}
+
+func TestCreatePost_ImageOnlySucceeds(t *testing.T) {
+	f := newCreateFixture(t)
+	ctx := context.Background()
+	f.evaluator.EXPECT().Evaluate(ctx, "post-creation", "testuser").Return(flag(true))
+	f.evaluator.EXPECT().Evaluate(ctx, "post-images", "testuser").Return(flag(true))
+	f.repo.EXPECT().Save(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, post *domain.Post) error {
+		require.Len(t, post.PendingAttachments(), 2)
+		assert.Equal(t, "u1", post.Images[0].ID)
+		assert.Equal(t, "Boats", post.Images[0].AltText)
+		assert.Equal(t, 2, post.Images[1].Position)
+		post.ID = 9
+		return nil
+	})
+	f.log.EXPECT().Info(ctx, "post created successfully", "postID", 9, "username", "testuser")
+
+	post, err := f.svc.CreatePost(ctx, author, domain.NewPostInput{Title: "Harbour", Images: []domain.ImageSlot{{UploadID: "u1", AltText: " Boats "}, {UploadID: "u2"}}})
+	require.NoError(t, err)
+	assert.Equal(t, 9, post.ID)
+}
+
+func TestCreatePost_TextOnlyNeverEvaluatesImageFlag(t *testing.T) {
+	f := newCreateFixture(t)
+	ctx := context.Background()
+	f.evaluator.EXPECT().Evaluate(ctx, "post-creation", "testuser").Return(flag(true))
+	// No "post-images" expectation: evaluating it would fail the test.
+	f.repo.EXPECT().Save(ctx, gomock.Any()).Return(nil)
+	f.log.EXPECT().Info(ctx, gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any())
+
+	_, err := f.svc.CreatePost(ctx, author, domain.NewPostInput{Title: "t", Content: "plain text body"})
+	assert.NoError(t, err)
+}
+
+func TestCreatePost_ImageFlagOffRejectsImagesButNotText(t *testing.T) {
+	f := newCreateFixture(t)
+	ctx := context.Background()
+	f.evaluator.EXPECT().Evaluate(ctx, "post-creation", "testuser").Return(flag(true)).Times(2)
+	f.evaluator.EXPECT().Evaluate(ctx, "post-images", "testuser").Return(featureflagdomain.FeatureFlagDecision{Source: featureflagdomain.SourceUnknown})
+	f.metrics.EXPECT().ObserveAttachRejection(domain.AttachFeatureDisabled)
+
+	_, err := f.svc.CreatePost(ctx, author, domain.NewPostInput{Title: "t", Images: []domain.ImageSlot{{UploadID: "u1"}}})
+	assert.ErrorIs(t, err, domain.ErrPostImagesDisabled)
+
+	f.repo.EXPECT().Save(ctx, gomock.Any()).Return(nil)
+	f.log.EXPECT().Info(ctx, gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any())
+	_, err = f.svc.CreatePost(ctx, author, domain.NewPostInput{Title: "t", Content: "still allowed"})
+	assert.NoError(t, err)
+}
+
+func TestCreatePost_AttachFailureRollsBack(t *testing.T) {
+	f := newCreateFixture(t)
+	ctx := context.Background()
+	f.evaluator.EXPECT().Evaluate(ctx, "post-creation", "testuser").Return(flag(true))
+	f.evaluator.EXPECT().Evaluate(ctx, "post-images", "testuser").Return(flag(true))
+	// Save runs inside InTransaction; the repository reports a foreign/expired upload.
+	f.repo.EXPECT().Save(ctx, gomock.Any()).Return(domain.ErrImageUploadUnavailable)
+	f.metrics.EXPECT().ObserveAttachRejection(domain.AttachUploadUnavailable)
+
+	post, err := f.svc.CreatePost(ctx, author, domain.NewPostInput{Title: "t", Images: []domain.ImageSlot{{UploadID: "someone-elses"}}})
+	assert.Nil(t, post)
+	assert.ErrorIs(t, err, domain.ErrImageUploadUnavailable)
+	assert.NotErrorIs(t, err, problem.ErrRepositoryFailure)
+}
+
+func TestCreatePost_RunsSaveInTransaction(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	f := newCreateFixture(t)
+	tx := &recordingTransactions{Publisher: mocks.NewMockPublisher(ctrl)}
+	f.svc.publisher = tx
+	ctx := context.Background()
+	f.evaluator.EXPECT().Evaluate(ctx, "post-creation", "testuser").Return(flag(true))
+	f.repo.EXPECT().Save(gomock.Any(), gomock.Any()).DoAndReturn(func(txCtx context.Context, _ *domain.Post) error {
+		assert.True(t, tx.inside, "Save must run inside the transaction")
+		return nil
+	})
+	f.log.EXPECT().Info(ctx, gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any())
+	_, err := f.svc.CreatePost(ctx, author, domain.NewPostInput{Title: "t", Content: "body text"})
+	require.NoError(t, err)
+	assert.Equal(t, 1, tx.calls)
+}
+
+func TestCreatePost_InvalidImageListsAreCounted(t *testing.T) {
+	cases := map[string]struct {
+		input  domain.NewPostInput
+		want   error
+		reason domain.AttachRejectionReason
+	}{
+		"no text and no image": {domain.NewPostInput{Title: "t", Content: "  "}, domain.ErrPostContentRequired, domain.AttachContentRequired},
+		"five images":          {domain.NewPostInput{Title: "t", Images: []domain.ImageSlot{{UploadID: "1"}, {UploadID: "2"}, {UploadID: "3"}, {UploadID: "4"}, {UploadID: "5"}}}, domain.ErrTooManyImages, domain.AttachTooManyImages},
+		"duplicate upload":     {domain.NewPostInput{Title: "t", Images: []domain.ImageSlot{{UploadID: "1"}, {UploadID: "1"}}}, domain.ErrDuplicateImage, domain.AttachDuplicate},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newCreateFixture(t)
+			f.evaluator.EXPECT().Evaluate(gomock.Any(), "post-creation", "testuser").Return(flag(true))
+			f.metrics.EXPECT().ObserveAttachRejection(tc.reason)
+			_, err := f.svc.CreatePost(context.Background(), author, tc.input)
+			assert.ErrorIs(t, err, tc.want)
+		})
+	}
+}
+
+// recordingTransactions is a TransactionalPublisher that records whether
+// work runs inside InTransaction.
+type recordingTransactions struct {
+	pkgports.Publisher
+	inside bool
+	calls  int
+}
+
+func (r *recordingTransactions) InTransaction(ctx context.Context, fn func(context.Context) error) error {
+	r.calls++
+	r.inside = true
+	defer func() { r.inside = false }()
+	return fn(ctx)
+}
+
+func persisted(ids ...string) *domain.Post {
+	post := &domain.Post{ID: 5, UserID: 42, Username: "testuser", Title: "t", Content: "existing body"}
+	images := make([]domain.PostImage, 0, len(ids))
+	for i, id := range ids {
+		images = append(images, domain.PostImage{ID: id, PostID: 5, Position: i + 1})
+	}
+	post.RestoreImages(images)
+	return post
+}
+
+func slots(s ...domain.ImageSlot) *[]domain.ImageSlot { return &s }
+
+func TestUpdatePost_NilImagesLeavesImagesUnchanged(t *testing.T) {
+	f := newCreateFixture(t)
+	ctx := context.Background()
+	f.repo.EXPECT().Load(ctx, 5).Return(persisted("a", "b"), nil)
+	f.repo.EXPECT().Save(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, post *domain.Post) error {
+		assert.Equal(t, []string{"a", "b"}, []string{post.Images[0].ID, post.Images[1].ID})
+		assert.Empty(t, post.RemovedImageIDs())
+		assert.Empty(t, post.PendingAttachments())
+		return nil
+	})
+	f.log.EXPECT().Info(ctx, "post updated successfully", "postID", 5, "userID", 42)
+
+	_, err := f.svc.UpdatePost(ctx, author, 5, domain.PostUpdateInput{Title: "renamed"})
+	require.NoError(t, err)
+}
+
+func TestUpdatePost_AppliesFullDiff(t *testing.T) {
+	f := newCreateFixture(t)
+	ctx := context.Background()
+	f.repo.EXPECT().Load(ctx, 5).Return(persisted("a", "b", "c"), nil)
+	f.evaluator.EXPECT().Evaluate(ctx, "post-images", "testuser").Return(flag(true))
+	f.repo.EXPECT().Save(ctx, gomock.Any()).DoAndReturn(func(_ context.Context, post *domain.Post) error {
+		order := make([]string, 0, len(post.Images))
+		for _, image := range post.Images {
+			order = append(order, image.ID)
+		}
+		assert.Equal(t, []string{"new", "c", "a"}, order)
+		assert.Equal(t, "described", post.Images[2].AltText)
+		assert.Equal(t, []string{"b"}, post.RemovedImageIDs())
+		require.Len(t, post.PendingAttachments(), 1)
+		return nil
+	})
+	f.log.EXPECT().Info(ctx, gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any())
+
+	_, err := f.svc.UpdatePost(ctx, author, 5, domain.PostUpdateInput{Images: slots(
+		domain.ImageSlot{UploadID: "new"}, domain.ImageSlot{ExistingID: "c"}, domain.ImageSlot{ExistingID: "a", AltText: "described"},
+	)})
+	require.NoError(t, err)
+}
+
+func TestUpdatePost_FlagOffAllowsRemovingAndReorderingOnly(t *testing.T) {
+	t.Run("remove and reorder never consult the flag", func(t *testing.T) {
+		f := newCreateFixture(t)
+		ctx := context.Background()
+		f.repo.EXPECT().Load(ctx, 5).Return(persisted("a", "b", "c"), nil)
+		f.repo.EXPECT().Save(ctx, gomock.Any()).Return(nil)
+		f.log.EXPECT().Info(ctx, gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any())
+		_, err := f.svc.UpdatePost(ctx, author, 5, domain.PostUpdateInput{Images: slots(domain.ImageSlot{ExistingID: "c"}, domain.ImageSlot{ExistingID: "a"})})
+		require.NoError(t, err)
+	})
+	t.Run("adding an upload is refused", func(t *testing.T) {
+		f := newCreateFixture(t)
+		ctx := context.Background()
+		f.repo.EXPECT().Load(ctx, 5).Return(persisted("a"), nil)
+		f.evaluator.EXPECT().Evaluate(ctx, "post-images", "testuser").Return(flag(false))
+		f.metrics.EXPECT().ObserveAttachRejection(domain.AttachFeatureDisabled)
+		_, err := f.svc.UpdatePost(ctx, author, 5, domain.PostUpdateInput{Images: slots(domain.ImageSlot{ExistingID: "a"}, domain.ImageSlot{UploadID: "new"})})
+		assert.ErrorIs(t, err, domain.ErrPostImagesDisabled)
+	})
+}
+
+func TestUpdatePost_Refusals(t *testing.T) {
+	t.Run("removing the last image of an image-only post", func(t *testing.T) {
+		f := newCreateFixture(t)
+		post := persisted("a")
+		post.Content = ""
+		f.repo.EXPECT().Load(gomock.Any(), 5).Return(post, nil)
+		f.metrics.EXPECT().ObserveAttachRejection(domain.AttachContentRequired)
+		_, err := f.svc.UpdatePost(context.Background(), author, 5, domain.PostUpdateInput{Images: slots()})
+		assert.ErrorIs(t, err, domain.ErrPostContentRequired)
+	})
+	t.Run("a non-owner", func(t *testing.T) {
+		f := newCreateFixture(t)
+		f.repo.EXPECT().Load(gomock.Any(), 5).Return(persisted("a"), nil)
+		_, err := f.svc.UpdatePost(context.Background(), &auth.Principal{ID: 99, Username: "intruder"}, 5, domain.PostUpdateInput{Images: slots()})
+		assert.ErrorIs(t, err, domain.ErrPostNotOwned)
+	})
+	t.Run("an id that is not on this post", func(t *testing.T) {
+		f := newCreateFixture(t)
+		f.repo.EXPECT().Load(gomock.Any(), 5).Return(persisted("a"), nil)
+		f.metrics.EXPECT().ObserveAttachRejection(domain.AttachUploadUnavailable)
+		_, err := f.svc.UpdatePost(context.Background(), author, 5, domain.PostUpdateInput{Images: slots(domain.ImageSlot{ExistingID: "someone-elses-image"})})
+		assert.ErrorIs(t, err, domain.ErrImageUploadUnavailable)
+	})
+}
+
+func TestUpdatePost_RunsInsideOneTransaction(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	f := newCreateFixture(t)
+	tx := &recordingTransactions{Publisher: mocks.NewMockPublisher(ctrl)}
+	f.svc.publisher = tx
+	f.repo.EXPECT().Load(gomock.Any(), 5).DoAndReturn(func(context.Context, int) (*domain.Post, error) {
+		assert.True(t, tx.inside, "Load must run inside the transaction to take the row lock")
+		return persisted("a"), nil
+	})
+	f.repo.EXPECT().Save(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, *domain.Post) error {
+		assert.True(t, tx.inside, "Save must run inside the same transaction")
+		return nil
+	})
+	f.log.EXPECT().Info(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any())
+	_, err := f.svc.UpdatePost(context.Background(), author, 5, domain.PostUpdateInput{Images: slots(domain.ImageSlot{ExistingID: "a"})})
+	require.NoError(t, err)
+	assert.Equal(t, 1, tx.calls)
+}
+
+func TestDeletePost_RunsInOneTransactionAndChecksOwner(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	f := newCreateFixture(t)
+	tx := &recordingTransactions{Publisher: mocks.NewMockPublisher(ctrl)}
+	f.svc.publisher = tx
+	f.repo.EXPECT().Load(gomock.Any(), 5).DoAndReturn(func(context.Context, int) (*domain.Post, error) {
+		assert.True(t, tx.inside)
+		return persisted("a", "b"), nil
+	})
+	f.repo.EXPECT().Delete(gomock.Any(), gomock.Any()).DoAndReturn(func(context.Context, *domain.Post) error {
+		assert.True(t, tx.inside, "post and image removal must commit together")
+		return nil
+	})
+	f.log.EXPECT().Info(gomock.Any(), "post deleted successfully", "postID", 5, "userID", 42)
+	require.NoError(t, f.svc.DeletePost(context.Background(), 42, 5))
+
+	f.repo.EXPECT().Load(gomock.Any(), 5).Return(persisted("a"), nil)
+	assert.ErrorIs(t, f.svc.DeletePost(context.Background(), 99, 5), domain.ErrPostNotOwned)
 }

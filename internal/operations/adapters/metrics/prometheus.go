@@ -171,6 +171,10 @@ func (c *backlogCollector) Collect(ch chan<- prometheus.Metric) {
 // Gatherer exposes the registry for tests.
 func (p *Prometheus) Gatherer() prometheus.Gatherer { return p.registry }
 
+// Registerer exposes the dedicated registry so other contexts can register
+// their own bounded collectors behind the same authenticated /metrics endpoint.
+func (p *Prometheus) Registerer() prometheus.Registerer { return p.registry }
+
 // Handler returns the Prometheus scrape handler. The credential is mandatory:
 // a nil credential or an invalid one yields 401 with no metric content.
 func (p *Prometheus) Handler(credential *Credential) http.Handler {

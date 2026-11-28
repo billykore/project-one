@@ -71,6 +71,23 @@ describe("FeedView", () => {
     vi.unstubAllGlobals();
   });
 
+  it("renders text-only posts without any image markup", async () => {
+    const { container, root } = await renderFeed({ initialPosts: [makePost(1)], nextCursor: "", hasMore: false });
+    const article = container.querySelector("article")!;
+    expect(article.querySelector("img")).toBeNull();
+    expect(article.querySelector("button")).toBeNull();
+    expect(article.querySelectorAll(":scope > div")).toHaveLength(2);
+    act(() => root.unmount());
+  });
+
+  it("renders a post's images in order inside the entry", async () => {
+    const images = ["a", "b"].map((id, i) => ({ id, position: i + 1, width: 300, height: 200, urls: { thumb: `/media/images/${id}/thumb`, display: `/media/images/${id}/display`, full: `/media/images/${id}/full` } }));
+    const { container, root } = await renderFeed({ initialPosts: [makePost(1, { images })], nextCursor: "", hasMore: false });
+    const labels = Array.from(container.querySelectorAll("article button")).map((b) => b.getAttribute("aria-label"));
+    expect(labels).toEqual(["Open image 1 of 2 full size", "Open image 2 of 2 full size"]);
+    act(() => root.unmount());
+  });
+
   it("renders the empty state actions when no posts are available", async () => {
     const { container } = await renderFeed({
       initialPosts: [],

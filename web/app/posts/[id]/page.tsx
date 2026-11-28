@@ -3,6 +3,7 @@ import { serverFetch } from "@/lib/server-fetch";
 import { ApiError, handleApiResponse } from "@/lib/errors";
 import { Post } from "@/lib/types/post.types";
 import PostInteractionSection from "@/components/posts/post-interaction-section";
+import { PostImageGallery } from "@/components/posts/post-image-gallery";
 import { cookies } from "next/headers";
 import Navbar from "@/components/layout/navbar";
 import SiteFooter from "@/components/layout/site-footer";
@@ -96,7 +97,8 @@ export default async function PostDetailPage({ params }: PageProps) {
             </aside>
 
             <div className="min-w-0">
-              <div className="prose-body max-w-[38rem] whitespace-pre-wrap">{post.content}</div>
+              <PostImageGallery images={post.images} eager className="mb-8 max-w-[42rem]" />
+              {post.content && <div className="prose-body max-w-[38rem] whitespace-pre-wrap">{post.content}</div>}
 
               <PostInteractionSection
                 postId={post.id}

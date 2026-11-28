@@ -74,7 +74,7 @@ func (h *UserPostsHandler) GetUserPosts(c echo.Context) error {
 
 	response := make([]dto.PostResponse, 0, len(posts))
 	for _, p := range posts {
-		response = append(response, dto.PostResponse{ID: p.ID, Title: p.Title, Content: p.Content, Tags: p.Tags, Author: p.Username, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt})
+		response = append(response, dto.PostResponse{ID: p.ID, Title: p.Title, Content: p.Content, Tags: p.Tags, Author: p.Username, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt, Images: toPostImageResponses(p.Images)})
 	}
 	nextCursorValue := ""
 	if nextCursor != nil {

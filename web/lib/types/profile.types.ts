@@ -1,3 +1,4 @@
+import type { PostImage } from "./post.types";
 import { z } from "zod";
 
 export interface UserProfile {
@@ -19,6 +20,7 @@ export interface PostInfo {
   content: string;
   created_at: string;
   tags?: string[];
+  images?: PostImage[];
 }
 
 export const changePasswordSchema = z.object({

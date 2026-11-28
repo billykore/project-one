@@ -14,4 +14,24 @@ type TimelinePost struct {
 	LikeCount int
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// Images are the post's images in display order; nil for text-only posts.
+	Images []TimelineImage
+}
+
+// TimelineImage is a post image as the feed renders it. Paths are the
+// API-relative locations published by the publishing context.
+type TimelineImage struct {
+	ID       string
+	Position int
+	Width    int
+	Height   int
+	AltText  string
+	Paths    TimelineImagePaths
+}
+
+// TimelineImagePaths locate an image's thumb, display, and full variants.
+type TimelineImagePaths struct {
+	Thumb   string
+	Display string
+	Full    string
 }

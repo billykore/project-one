@@ -9,12 +9,13 @@ import (
 
 func TestRegisterRoutesMountsPublishingContract(t *testing.T) {
 	e := echo.New()
-	RegisterRoutes(e, nil, nil, nil, nil, nil, nil)
+	RegisterRoutes(e, nil, nil, nil, nil, nil, nil, nil)
 
 	require.ElementsMatch(t, []string{
 		"GET /posts/:id", "GET /users/:username/posts", "POST /posts", "GET /posts", "PUT /posts/:id", "DELETE /posts/:id",
 		"POST /posts/:id/comments", "POST /posts/:id/likes", "DELETE /posts/:id/likes", "GET /posts/:id/likes",
 		"PUT /comments/:id", "DELETE /comments/:id",
+		"POST /posts/images", "DELETE /posts/images/:id", "GET /media/images/:id/:variant",
 	}, registeredRoutes(e))
 }
 

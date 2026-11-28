@@ -10,6 +10,7 @@ import { UserProfile, FollowerInfo, PostInfo } from "@/lib/types/profile.types";
 import Navbar from "@/components/layout/navbar";
 import SiteFooter from "@/components/layout/site-footer";
 import { Spinner } from "@/components/ui/modal";
+import { PostImageGallery } from "@/components/posts/post-image-gallery";
 
 interface UserProfileViewProps {
   profile: UserProfile;
@@ -204,11 +205,10 @@ export default function UserProfileView({
             ) : (
               <div className="grid gap-3 sm:grid-cols-2">
                 {posts.map((post) => (
-                  <Link
-                    key={post.id}
-                    href={`/posts/${post.id}`}
-                    className="entry flex flex-col p-5"
-                  >
+                  // The title link's ::after overlay keeps the whole card
+                  // clickable, while the gallery sits above it so images can
+                  // open full size (FR-021) without nesting buttons in a link.
+                  <article key={post.id} className="entry relative flex flex-col p-5">
                     <time dateTime={post.created_at} className="meta">
                       {new Date(post.created_at).toLocaleDateString(undefined, {
                         day: "numeric",
@@ -217,9 +217,12 @@ export default function UserProfileView({
                       })}
                     </time>
                     <h3 className="mt-2.5 line-clamp-2 text-lg leading-snug font-semibold text-ink">
-                      {post.title}
+                      <Link href={`/posts/${post.id}`} className="after:absolute after:inset-0 after:content-['']">
+                        {post.title}
+                      </Link>
                     </h3>
                     <p className="prose-lead mt-2 line-clamp-3 text-sm">{post.content}</p>
+                    <PostImageGallery images={post.images} className="relative z-10 mt-3" />
                     {post.tags && post.tags.length > 0 && (
                       <div className="mt-auto flex flex-wrap gap-x-2.5 gap-y-1 pt-4">
                         {post.tags.slice(0, 3).map((t) => (
@@ -227,7 +230,7 @@ export default function UserProfileView({
                         ))}
                       </div>
                     )}
-                  </Link>
+                  </article>
                 ))}
               </div>
             )}

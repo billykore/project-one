@@ -1,0 +1,14 @@
+{
+  "code": "INVALID_ARGUMENT",
+  "detail": "Invalid request",
+  "errors": [
+    {
+      "field": "Content",
+      "message": "Content is required",
+      "reason": "required"
+    }
+  ],
+  "status": 400,
+  "title": "Bad Request",
+  "type": "about:blank"
+}

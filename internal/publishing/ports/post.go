@@ -10,11 +10,16 @@ import (
 
 // PostCommandRepository is the driven port for state-changing post commands.
 type PostCommandRepository interface {
-	// Load returns an aggregate root for a command to act on.
+	// Load returns an aggregate root, including its active Images ordered by
+	// position. Inside a transaction the posts row is locked FOR UPDATE.
 	Load(ctx context.Context, id int) (*domain.Post, error)
-	// Save persists the aggregate root, whether new or modified.
+	// Save persists the aggregate root, whether new or modified, and syncs its
+	// images in the caller's transaction: pending uploads are attached (each
+	// must be the author's own, unexpired, unattached upload, otherwise
+	// domain.ErrImageUploadUnavailable), kept images are re-positioned and
+	// re-described, and dropped images are marked removed.
 	Save(ctx context.Context, post *domain.Post) error
-	// Delete removes an aggregate root selected by application/domain logic.
+	// Delete soft-deletes the post and marks all of its active images removed.
 	Delete(ctx context.Context, post *domain.Post) error
 }
 
@@ -30,10 +35,10 @@ type PostQueryRepository interface {
 
 // PostCommandUseCase is the driving port for state-changing post actions.
 type PostCommandUseCase interface {
-	// CreatePost creates a new post with the given details.
-	CreatePost(ctx context.Context, user *auth.Principal, title, content string, tags []string) (*domain.Post, error)
-	// UpdatePost updates an existing post for a specific user.
-	UpdatePost(ctx context.Context, userID int, postID int, title, content string) (*domain.Post, error)
+	// CreatePost creates a new post, attaching any uploaded images atomically.
+	CreatePost(ctx context.Context, user *auth.Principal, input domain.NewPostInput) (*domain.Post, error)
+	// UpdatePost updates an existing post of the user, including its images when input.Images is set.
+	UpdatePost(ctx context.Context, user *auth.Principal, postID int, input domain.PostUpdateInput) (*domain.Post, error)
 	// DeletePost removes a post for a specific user.
 	DeletePost(ctx context.Context, userID int, postID int) error
 	// LikePost likes a post by the authenticated user. If already liked, it behaves idempotently.

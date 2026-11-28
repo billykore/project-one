@@ -47,8 +47,15 @@ import (
 	"github.com/billykore/project-one/internal/pkg/outbox"
 	pkgports "github.com/billykore/project-one/internal/pkg/ports"
 	publishingrepository "github.com/billykore/project-one/internal/publishing/adapters"
+	publishingimageprocessor "github.com/billykore/project-one/internal/publishing/adapters/imageprocessor"
+	"github.com/billykore/project-one/internal/publishing/adapters/mediajanitor"
+	publishinglocalstorage "github.com/billykore/project-one/internal/publishing/adapters/mediastorage/local"
+	publishings3storage "github.com/billykore/project-one/internal/publishing/adapters/mediastorage/s3"
+	publishingmetrics "github.com/billykore/project-one/internal/publishing/adapters/metrics"
 	publishingapi "github.com/billykore/project-one/internal/publishing/api"
 	publishinghandler "github.com/billykore/project-one/internal/publishing/api/handler"
+	publishingconfig "github.com/billykore/project-one/internal/publishing/config"
+	publishingports "github.com/billykore/project-one/internal/publishing/ports"
 	publishingusecase "github.com/billykore/project-one/internal/publishing/usecase"
 	socialrepository "github.com/billykore/project-one/internal/social/adapters"
 	socialapi "github.com/billykore/project-one/internal/social/api"
@@ -150,13 +157,22 @@ func newApplication(ctx context.Context, cfg *Config, privateKey *rsa.PrivateKey
 
 	val := validator.New()
 
+	// The metrics recorder is created early so contexts can register their own
+	// bounded collectors on its registry; it is installed as middleware below.
+	metricsRecorder := metricsadapter.NewPrometheus()
+	mediaMetrics := publishingmetrics.NewMediaMetrics(metricsRecorder.Registerer())
+	mediaStorage, err := newMediaStorage(ctx, cfg.MediaStorage, lgr)
+	if err != nil {
+		return nil, err
+	}
+
 	userRepo := identityrepository.NewUserRepository(db)
 	publishingUsers := publishingrepository.NewUserLookup(userRepo)
 	socialAccounts := socialrepository.NewAccountLookup(userRepo)
 	notificationActors := notificationrepository.NewActorLookup(userRepo)
 	userSearchRepo := identityrepository.NewUserSearchRepository(db)
 	userTokenRepo := identityrepository.NewUserTokenRepository(db)
-	postCommandRepo := publishingrepository.NewPostCommandRepository(db)
+	postCommandRepo := publishingrepository.NewPostCommandRepository(db, cfg.MediaStorage.UnattachedTTL)
 	postQueryRepo := publishingrepository.NewPostQueryRepository(db)
 	featureFlagRepo := featureflagrepository.NewFeatureFlagRepository(db)
 	followRepo := socialrepository.NewFollowRepository(db)
@@ -185,7 +201,13 @@ func newApplication(ctx context.Context, cfg *Config, privateKey *rsa.PrivateKey
 	}
 	featureFlagEvaluator.StartRefreshLoop(ctx)
 	featureFlagUc := featureflagusecase.NewFeatureFlagUseCase(featureFlagRepo, featureFlagEvaluator, lgr)
-	postCommandUc := publishingusecase.NewPostCommandUseCase(postCommandRepo, likeRepo, publishingUsers, outboxPublisher, lgr, featureFlagEvaluator)
+	postCommandUc := publishingusecase.NewPostCommandUseCase(postCommandRepo, likeRepo, publishingUsers, outboxPublisher, lgr, featureFlagEvaluator, mediaMetrics)
+	postImageRepo := publishingrepository.NewPostImageRepository(db)
+	postImageUc := publishingusecase.NewPostImageUseCase(postImageRepo, mediaStorage, publishingimageprocessor.New(cfg.MediaStorage.ProcessingConcurrency), mediaMetrics, lgr, cfg.MediaStorage.UnattachedTTL)
+	mediajanitor.NewMediaJanitor(postImageRepo, mediaStorage, mediaMetrics, lgr,
+		mediajanitor.WithEvery(cfg.MediaStorage.CleanupInterval),
+		mediajanitor.WithUnattachedTTL(cfg.MediaStorage.UnattachedTTL),
+	).Start(ctx)
 	postQueryUc := publishingusecase.NewPostQueryUseCase(postQueryRepo, likeRepo, lgr)
 	followUc := socialusecase.NewFollowUseCase(followRepo, socialAccounts, outboxPublisher, lgr)
 	commentUc := publishingusecase.NewCommentUseCase(commentRepo, postCommandRepo, publishingUsers, outboxPublisher)
@@ -197,6 +219,7 @@ func newApplication(ctx context.Context, cfg *Config, privateKey *rsa.PrivateKey
 	postQueryHdl := publishinghandler.NewPostQueryHandler(postQueryUc, commentUc, lgr)
 	userPostsHdl := publishinghandler.NewUserPostsHandler(postQueryUc, publishingUsers, lgr)
 	commentHdl := publishinghandler.NewCommentHandler(commentUc, val, lgr)
+	postImageHdl := publishinghandler.NewPostImageHandler(postImageUc, val, lgr)
 	notificationHdl := notificationhandler.NewNotificationHandler(lgr, notificationUc, sseManager)
 	notificationConsumer := notificationconsumer.NewConsumer(subscriber, notificationUc, lgr)
 	feedHdl := socialhandler.NewFeedHandler(feedUc, lgr)
@@ -221,7 +244,6 @@ func newApplication(ctx context.Context, cfg *Config, privateKey *rsa.PrivateKey
 
 	// The metrics recorder is the health observer, so every readiness
 	// assessment keeps the readiness and dependency gauges current.
-	metricsRecorder := metricsadapter.NewPrometheus()
 	metricsRecorder.RegisterDeliveryBacklog(deliveryadapter.NewOutboxBacklog(outbox.NewStatsReader(db)), metricsadapter.DefaultBacklogTimeout)
 
 	monitoringCredential, err := metricsadapter.LoadCredential(cfg.Monitoring.Username, cfg.Monitoring.PasswordFile)
@@ -250,7 +272,7 @@ func newApplication(ctx context.Context, cfg *Config, privateKey *rsa.PrivateKey
 
 	identityapi.RegisterRoutes(e, authenticator, userHdl)
 	featureflagsapi.RegisterRoutes(e, authenticator, featureFlagHdl, cfg.FeatureFlags.Operators)
-	publishingapi.RegisterRoutes(e, authenticator, postCommandHdl, postQueryHdl, userPostsHdl, commentHdl, featureFlagEvaluator)
+	publishingapi.RegisterRoutes(e, authenticator, postCommandHdl, postQueryHdl, userPostsHdl, commentHdl, postImageHdl, featureFlagEvaluator)
 	notificationsapi.RegisterRoutes(e, authenticator, notificationHdl)
 	socialapi.RegisterRoutes(e, authenticator, feedHdl, followHdl)
 	operationsapi.RegisterRoutes(e, healthHdl, metricsRecorder.Handler(monitoringCredential))
@@ -309,6 +331,30 @@ func (a *application) shutdown(ctx context.Context, lgr *logger.Logger) error {
 	}
 
 	return shutdownErr
+}
+
+// newMediaStorage builds the configured post-image store. An unreachable S3
+// bucket is logged rather than fatal: media storage is not a readiness
+// dependency, and text posts must keep working without it.
+func newMediaStorage(ctx context.Context, cfg publishingconfig.MediaStorageConfig, lgr *logger.Logger) (publishingports.MediaStorage, error) {
+	if cfg.Driver == publishingconfig.DriverLocal {
+		storage, err := publishinglocalstorage.New(cfg.Local.RootDir)
+		if err != nil {
+			return nil, fmt.Errorf("failed to open local media storage: %w", err)
+		}
+		lgr.Warn(ctx, "using local filesystem media storage; for development only")
+		return storage, nil
+	}
+	storage, err := publishings3storage.New(cfg.S3)
+	if err != nil {
+		return nil, err
+	}
+	checkCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if err := storage.CheckBucket(checkCtx); err != nil {
+		lgr.Warn(ctx, "media storage bucket is not reachable; image uploads and image reads will fail until it is", "operation", "check")
+	}
+	return storage, nil
 }
 
 // setupDB initializes the database connection using GORM and configures connection pooling.

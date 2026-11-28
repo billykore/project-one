@@ -2564,6 +2564,241 @@
               }
             }
           ]
+        },
+        {
+          "name": "TC-IMG-011 - Create a post with text and images",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/posts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Harbour\",\"content\":\"Boats coming home at dusk.\",\"images\":[{\"upload_id\":\"{pending_upload_id}\",\"alt_text\":\"Fishing boats\"},{\"upload_id\":\"{second_pending_upload_id}\"}]}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () {\n    pm.response.to.have.status(201);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"id\");\n    pm.expect(r.id).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"message\");\n});\n// Extract post id so later requests can chain off it\nconst created = pm.response.json();\nif (created && created.id) {\n    pm.collectionVariables.set(\"post_id\", created.id);\n}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-012 - Create an image-only post",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/posts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Harbour\",\"images\":[{\"upload_id\":\"{pending_upload_id}\"}]}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () {\n    pm.response.to.have.status(201);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"id\");\n    pm.expect(r.id).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"message\");\n});\n// Extract post id so later requests can chain off it\nconst created = pm.response.json();\nif (created && created.id) {\n    pm.collectionVariables.set(\"post_id\", created.id);\n}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-013 - Attach an upload that does not belong to the caller",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/posts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"Harbour\",\"images\":[{\"upload_id\":\"0b7d4f1e-6a1c-4d0e-9a51-0a6f4f6b2c11\"}]}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", function () {\n    pm.response.to.have.status(422);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-014 - Alt text over 300 characters",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/posts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"T\",\"images\":[{\"upload_id\":\"0b7d4f1e-6a1c-4d0e-9a51-0a6f4f6b2c11\",\"alt_text\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}]}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 400\", function () {\n    pm.response.to.have.status(400);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-015 - Five images",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/posts",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\":\"T\",\"images\":[{\"upload_id\":\"0b7d4f1e-6a1c-4d0e-9a51-0a6f4f6b2c11\"},{\"upload_id\":\"0b7d4f1e-6a1c-4d0e-9a51-0a6f4f6b2c11\"},{\"upload_id\":\"0b7d4f1e-6a1c-4d0e-9a51-0a6f4f6b2c11\"},{\"upload_id\":\"0b7d4f1e-6a1c-4d0e-9a51-0a6f4f6b2c11\"},{\"upload_id\":\"0b7d4f1e-6a1c-4d0e-9a51-0a6f4f6b2c11\"}]}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 400\", function () {\n    pm.response.to.have.status(400);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
         }
       ]
     },
@@ -3335,6 +3570,235 @@
               "script": {
                 "exec": [
                   "pm.test(\"Status code is 200\", function () {\n    pm.response.to.have.status(200);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response has expected fields\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"author\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-016 - Reorder, remove, and re-describe images",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/posts/{own_image_post_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "{own_image_post_id}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"images\":[{\"id\":\"{own_second_image_id}\",\"alt_text\":\"Now first\"}]}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {\n    pm.response.to.have.status(200);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"id\");\n    pm.expect(r.id).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"message\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-017 - Remove the last image of an image-only post",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/posts/{own_image_only_post_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "{own_image_only_post_id}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"images\":[]}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", function () {\n    pm.response.to.have.status(422);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-018 - Change images of another user's post",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/posts/{other_users_post_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "{other_users_post_id}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"images\":[]}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 403\", function () {\n    pm.response.to.have.status(403);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-019 - Image entry with both id and upload_id",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/posts/{own_post_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "{own_post_id}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"images\":[{\"id\":\"0b7d4f1e-6a1c-4d0e-9a51-0a6f4f6b2c11\",\"upload_id\":\"0b7d4f1e-6a1c-4d0e-9a51-0a6f4f6b2c11\"}]}"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 400\", function () {\n    pm.response.to.have.status(400);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-027 - Text-only post has no images key",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/posts/{existing_post_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "{existing_post_id}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {\n    pm.response.to.have.status(200);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"id\");\n    pm.expect(r.id).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r.title).to.be.a(\"string\");\n    pm.expect(r).to.have.property(\"content\");\n    pm.expect(r.content).to.be.a(\"string\");\n    pm.expect(r).to.have.property(\"author\");\n    pm.expect(r.author).to.be.a(\"string\");\n    pm.expect(r).to.have.property(\"like_count\");\n    pm.expect(r.like_count).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"created_at\");\n    pm.expect(r.created_at).to.be.a(\"string\");\n    pm.expect(r).to.have.property(\"updated_at\");\n    pm.expect(r.updated_at).to.be.a(\"string\");\n});"
                 ],
                 "type": "text/javascript"
               }
@@ -9628,6 +10092,784 @@
               "script": {
                 "exec": [
                   "pm.test(\"Status code is 200\", function () {\n    pm.response.to.have.status(200);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"data\");\n    pm.expect(r).to.have.property(\"has_more\");\n    pm.expect(r.has_more).to.be.a(\"boolean\");\n    pm.expect(r).to.have.property(\"next_cursor\");\n    pm.expect(r.next_cursor).to.be.a(\"string\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "posts/images",
+      "item": [
+        {
+          "name": "TC-IMG-001 - Upload a JPEG with location and camera metadata",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/posts/images",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/images/gps-orientation6.jpg"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () {\n    pm.response.to.have.status(201);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"upload_id\");\n    pm.expect(r.upload_id).to.be.a(\"string\");\n    pm.expect(r).to.have.property(\"width\");\n    pm.expect(r.width).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"height\");\n    pm.expect(r.height).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"content_type\");\n    pm.expect(r.content_type).to.be.a(\"string\");\n    pm.expect(r).to.have.property(\"expires_at\");\n    pm.expect(r.expires_at).to.be.a(\"string\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-002 - Upload a PNG",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/posts/images",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/images/plain.png"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () {\n    pm.response.to.have.status(201);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"upload_id\");\n    pm.expect(r.upload_id).to.be.a(\"string\");\n    pm.expect(r).to.have.property(\"width\");\n    pm.expect(r.width).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"height\");\n    pm.expect(r.height).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"content_type\");\n    pm.expect(r.content_type).to.be.a(\"string\");\n    pm.expect(r).to.have.property(\"expires_at\");\n    pm.expect(r.expires_at).to.be.a(\"string\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-003 - Upload a WebP",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/posts/images",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/images/opaque.webp"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 201\", function () {\n    pm.response.to.have.status(201);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"upload_id\");\n    pm.expect(r.upload_id).to.be.a(\"string\");\n    pm.expect(r).to.have.property(\"width\");\n    pm.expect(r.width).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"height\");\n    pm.expect(r.height).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"content_type\");\n    pm.expect(r.content_type).to.be.a(\"string\");\n    pm.expect(r).to.have.property(\"expires_at\");\n    pm.expect(r.expires_at).to.be.a(\"string\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-004 - Text file named .jpg is rejected by content",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/posts/images",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/images/not-an-image.jpg"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 415\", function () {\n    pm.response.to.have.status(415);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-005 - Animated PNG is rejected",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/posts/images",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/images/animated.png"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", function () {\n    pm.response.to.have.status(422);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-006 - Header claiming 60 megapixels is rejected before decoding",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/posts/images",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/images/header-only-60mp.png"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 422\", function () {\n    pm.response.to.have.status(422);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-007 - No file part",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/posts/images",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 400\", function () {\n    pm.response.to.have.status(400);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-008 - post-images flag disabled",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/posts/images",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/images/plain.png"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 404\", function () {\n    pm.response.to.have.status(404);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-009 - 21st pending upload",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/posts/images",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/images/plain.png"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 409\", function () {\n    pm.response.to.have.status(409);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-010 - Missing authorization header",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/posts/images",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "images"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "fixtures/images/plain.png"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 401\", function () {\n    pm.response.to.have.status(401);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "media/images/{id}/{variant}",
+      "item": [
+        {
+          "name": "TC-IMG-020 - Serve an attached image",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/media/images/{own_image_id}/thumb",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "media",
+                "images",
+                "{own_image_id}",
+                "thumb"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 200\", function () {\n    pm.response.to.have.status(200);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-021 - Unknown image",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/media/images/0b7d4f1e-6a1c-4d0e-9a51-0a6f4f6b2c11/thumb",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "media",
+                "images",
+                "0b7d4f1e-6a1c-4d0e-9a51-0a6f4f6b2c11",
+                "thumb"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 404\", function () {\n    pm.response.to.have.status(404);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-022 - Unknown variant",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/media/images/{own_image_id}/huge",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "media",
+                "images",
+                "{own_image_id}",
+                "huge"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 404\", function () {\n    pm.response.to.have.status(404);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-023 - Pending upload is never served",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/media/images/{pending_upload_id}/full",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "media",
+                "images",
+                "{pending_upload_id}",
+                "full"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 404\", function () {\n    pm.response.to.have.status(404);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-024 - Image of a deleted post",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/media/images/{deleted_post_image_id}/full",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "media",
+                "images",
+                "{deleted_post_image_id}",
+                "full"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 404\", function () {\n    pm.response.to.have.status(404);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "posts/images/{id}",
+      "item": [
+        {
+          "name": "TC-IMG-025 - Discard own pending upload",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/posts/images/{pending_upload_id}",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "images",
+                "{pending_upload_id}"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 204\", function () {\n    pm.response.to.have.status(204);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-IMG-026 - Discard an unknown upload",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/posts/images/0b7d4f1e-6a1c-4d0e-9a51-0a6f4f6b2c11",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "posts",
+                "images",
+                "0b7d4f1e-6a1c-4d0e-9a51-0a6f4f6b2c11"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{token}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Status code is 404\", function () {\n    pm.response.to.have.status(404);\n});\npm.test(\"Response time is less than 1000ms\", function () {\n    pm.expect(pm.response.responseTime).to.be.below(1000);\n});\npm.test(\"Response is ProblemDetail\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r).to.have.property(\"title\");\n});\npm.test(\"Response matches expected schema\", function () {\n    const r = pm.response.json();\n    pm.expect(r).to.have.property(\"type\");\n    pm.expect(r).to.have.property(\"title\");\n    pm.expect(r).to.have.property(\"status\");\n    pm.expect(r.status).to.be.a(\"number\");\n    pm.expect(r).to.have.property(\"detail\");\n    pm.expect(r).to.have.property(\"instance\");\n    pm.expect(r).to.have.property(\"request_id\");\n});"
                 ],
                 "type": "text/javascript"
               }

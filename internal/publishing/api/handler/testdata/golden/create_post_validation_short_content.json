@@ -1,0 +1,14 @@
+{
+  "code": "INVALID_ARGUMENT",
+  "detail": "Invalid request",
+  "errors": [
+    {
+      "field": "Content",
+      "message": "Content must be at least 10 characters",
+      "reason": "min"
+    }
+  ],
+  "status": 400,
+  "title": "Bad Request",
+  "type": "about:blank"
+}
