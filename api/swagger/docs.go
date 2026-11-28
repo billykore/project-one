@@ -704,6 +704,64 @@ const docTemplate = `{
                 }
             }
         },
+        "/media/images/{id}/{variant}": {
+            "get": {
+                "description": "Streams one variant (thumb ≤640 px, display ≤1280 px, full ≤4096 px) of an image attached to a visible post. Pending uploads, removed images, and images of deleted posts are not found. Responses may be cached for at most 60 seconds.",
+                "produces": [
+                    "image/jpeg",
+                    "image/png"
+                ],
+                "tags": [
+                    "posts",
+                    "images"
+                ],
+                "summary": "Get a post image",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Image ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "enum": [
+                            "thumb",
+                            "display",
+                            "full"
+                        ],
+                        "type": "string",
+                        "description": "Variant",
+                        "name": "variant",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "file"
+                        }
+                    },
+                    "304": {
+                        "description": "Not modified"
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/notifications": {
             "get": {
                 "security": [
@@ -945,6 +1003,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Creates a post. Content needs at least 10 characters unless at least one uploaded image is attached; images keep the given order.",
                 "consumes": [
                     "application/json"
                 ],
@@ -981,6 +1040,157 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/posts/images": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Uploads one JPEG, PNG, or WebP image (at most 5 MB and 50 megapixels) as a pending upload. Format is detected from the content; the file name and declared type are ignored. Location and camera metadata are removed. The upload is never served until it is attached to a post, and expires after 24 hours otherwise.",
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "posts",
+                    "images"
+                ],
+                "summary": "Upload a post image",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "Image file",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/dto.PostImageUploadResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
+                    "413": {
+                        "description": "Request Entity Too Large",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
+                    "415": {
+                        "description": "Unsupported Media Type",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
+                    "500": {
+                        "description": "Internal Server Error",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
+                    "503": {
+                        "description": "Service Unavailable",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/posts/images/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Discards the caller's own image upload that is not attached to a post. Discarding twice succeeds. Unknown uploads, other users' uploads, and attached images are not found.",
+                "tags": [
+                    "posts",
+                    "images"
+                ],
+                "summary": "Discard a pending upload",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Upload ID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
                         "schema": {
                             "$ref": "#/definitions/dto.ProblemDetail"
                         }
@@ -1045,6 +1255,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
+                "description": "Updates the caller's own post. Omit images to keep them; send the complete ordered list to add (upload_id), remove, reorder, or re-describe (id) them.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1104,6 +1315,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/dto.ProblemDetail"
                         }
                     },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
                     "500": {
                         "description": "Internal Server Error",
                         "schema": {
@@ -1146,6 +1363,12 @@ const docTemplate = `{
                     },
                     "401": {
                         "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/dto.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
                         "schema": {
                             "$ref": "#/definitions/dto.ProblemDetail"
                         }
@@ -2018,13 +2241,19 @@ const docTemplate = `{
         "dto.CreatePostRequest": {
             "type": "object",
             "required": [
-                "content",
                 "title"
             ],
             "properties": {
                 "content": {
-                    "type": "string",
-                    "minLength": 10
+                    "type": "string"
+                },
+                "images": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "uniqueItems": true,
+                    "items": {
+                        "$ref": "#/definitions/dto.PostImageInput"
+                    }
                 },
                 "tags": {
                     "type": "array",
@@ -2251,6 +2480,43 @@ const docTemplate = `{
                 },
                 "rolloutPercentage": {
                     "type": "integer"
+                }
+            }
+        },
+        "dto.FeedPostImage": {
+            "type": "object",
+            "properties": {
+                "alt_text": {
+                    "type": "string"
+                },
+                "height": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "position": {
+                    "type": "integer"
+                },
+                "urls": {
+                    "$ref": "#/definitions/dto.FeedPostImageURLs"
+                },
+                "width": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.FeedPostImageURLs": {
+            "type": "object",
+            "properties": {
+                "display": {
+                    "type": "string"
+                },
+                "full": {
+                    "type": "string"
+                },
+                "thumb": {
+                    "type": "string"
                 }
             }
         },
@@ -2535,6 +2801,93 @@ const docTemplate = `{
                 }
             }
         },
+        "dto.PostImageInput": {
+            "type": "object",
+            "required": [
+                "upload_id"
+            ],
+            "properties": {
+                "alt_text": {
+                    "type": "string",
+                    "maxLength": 300
+                },
+                "upload_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.PostImageResponse": {
+            "type": "object",
+            "properties": {
+                "alt_text": {
+                    "type": "string"
+                },
+                "height": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "position": {
+                    "type": "integer"
+                },
+                "urls": {
+                    "$ref": "#/definitions/dto.PostImageURLs"
+                },
+                "width": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dto.PostImageURLs": {
+            "type": "object",
+            "properties": {
+                "display": {
+                    "type": "string"
+                },
+                "full": {
+                    "type": "string"
+                },
+                "thumb": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.PostImageUpdateInput": {
+            "type": "object",
+            "properties": {
+                "alt_text": {
+                    "type": "string",
+                    "maxLength": 300
+                },
+                "id": {
+                    "type": "string"
+                },
+                "upload_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "dto.PostImageUploadResponse": {
+            "type": "object",
+            "properties": {
+                "content_type": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "height": {
+                    "type": "integer"
+                },
+                "upload_id": {
+                    "type": "string"
+                },
+                "width": {
+                    "type": "integer"
+                }
+            }
+        },
         "dto.PostItem": {
             "type": "object",
             "properties": {
@@ -2549,6 +2902,13 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "integer"
+                },
+                "images": {
+                    "description": "Images is omitted for posts without images, keeping their JSON unchanged.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.FeedPostImage"
+                    }
                 },
                 "like_count": {
                     "type": "integer"
@@ -2587,6 +2947,13 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "integer"
+                },
+                "images": {
+                    "description": "Images is omitted for posts without images, keeping their JSON unchanged.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dto.PostImageResponse"
+                    }
                 },
                 "like_count": {
                     "type": "integer"
@@ -2824,6 +3191,13 @@ const docTemplate = `{
             "properties": {
                 "content": {
                     "type": "string"
+                },
+                "images": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "items": {
+                        "$ref": "#/definitions/dto.PostImageUpdateInput"
+                    }
                 },
                 "title": {
                     "type": "string"

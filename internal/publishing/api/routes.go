@@ -19,15 +19,22 @@ func RegisterRoutes(
 	postQueryHandler *publishinghandler.PostQueryHandler,
 	userPostsHandler *publishinghandler.UserPostsHandler,
 	commentHandler *publishinghandler.CommentHandler,
+	postImageHandler *publishinghandler.PostImageHandler,
 	featureFlagEvaluator featureflagports.FeatureFlagEvaluator,
 ) {
 	pkgmiddleware.RegisterErrorMappings(errorMappings)
+	// Image routes carry image and upload IDs in their paths (FR-032).
+	pkgmiddleware.RegisterPrivateLogPaths("/media/images/", "/posts/images")
 
 	e.GET("/posts/:id", postQueryHandler.GetPostByID)
 	e.GET("/users/:username/posts", userPostsHandler.GetUserPosts)
+	e.GET("/media/images/:id/:variant", postImageHandler.ServePostImage)
 
 	posts := e.Group("/posts", identitymiddleware.Authorize(authenticator))
 	posts.POST("", postCommandHandler.CreatePost, featureflagmiddleware.FeatureFlagGate(featureFlagEvaluator, "post-creation"))
+	posts.POST("/images", postImageHandler.UploadPostImage, featureflagmiddleware.FeatureFlagGate(featureFlagEvaluator, "post-images"))
+	// Discarding is never gated: authors can always withdraw their own uploads.
+	posts.DELETE("/images/:id", postImageHandler.DiscardPostImage)
 	posts.GET("", postQueryHandler.GetPosts)
 	posts.PUT("/:id", postCommandHandler.UpdatePost)
 	posts.DELETE("/:id", postCommandHandler.DeletePost)

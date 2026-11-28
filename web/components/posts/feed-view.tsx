@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
 import type { Post } from "@/lib/types/post.types";
+import { PostImageGallery } from "@/components/posts/post-image-gallery";
 
 interface FeedViewProps {
   initialPosts: Post[];
@@ -112,6 +113,7 @@ export function FeedView({ initialPosts, nextCursor, hasMore }: FeedViewProps) {
               </Link>
             </h3>
             <p className="prose-lead mt-2">{truncate(post.content)}</p>
+            <PostImageGallery images={post.images} className="mt-3" />
             {post.tags && post.tags.length > 0 && (
               <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
                 {post.tags.map((t) => (

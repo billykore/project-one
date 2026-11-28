@@ -50,7 +50,7 @@ func TestPostCommandHandlerRoutes(t *testing.T) {
 
 	t.Run("create", func(t *testing.T) {
 		ctx, recorder := postContext(http.MethodPost, "/posts", `{"title":"title","content":"body"}`, user)
-		commands.EXPECT().CreatePost(gomock.Any(), user, "title", "body", gomock.Any()).Return(&publishingdomain.Post{ID: 1}, nil)
+		commands.EXPECT().CreatePost(gomock.Any(), user, publishingdomain.NewPostInput{Title: "title", Content: "body"}).Return(&publishingdomain.Post{ID: 1}, nil)
 		assert.NoError(t, handler.CreatePost(ctx))
 		assert.Equal(t, http.StatusCreated, recorder.Code)
 	})
@@ -58,7 +58,7 @@ func TestPostCommandHandlerRoutes(t *testing.T) {
 		ctx, recorder := postContext(http.MethodPut, "/posts/1", `{"title":"title"}`, user)
 		ctx.SetParamNames("id")
 		ctx.SetParamValues("1")
-		commands.EXPECT().UpdatePost(gomock.Any(), 1, 1, "title", "").Return(&publishingdomain.Post{ID: 1}, nil)
+		commands.EXPECT().UpdatePost(gomock.Any(), user, 1, publishingdomain.PostUpdateInput{Title: "title"}).Return(&publishingdomain.Post{ID: 1}, nil)
 		assert.NoError(t, handler.UpdatePost(ctx))
 		assert.Equal(t, http.StatusOK, recorder.Code)
 	})

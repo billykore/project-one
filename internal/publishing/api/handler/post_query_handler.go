@@ -51,7 +51,7 @@ func (h *PostQueryHandler) GetPostByID(c echo.Context) error {
 	for _, comment := range comments {
 		response = append(response, &dto.CommentResponse{ID: comment.ID, Username: comment.Username, Content: comment.Content, CreatedAt: comment.CreatedAt})
 	}
-	return c.JSON(http.StatusOK, dto.PostResponse{ID: post.ID, Title: post.Title, Content: post.Content, Tags: post.Tags, Author: post.Username, LikeCount: post.LikeCount, Comments: response, CreatedAt: post.CreatedAt, UpdatedAt: post.UpdatedAt})
+	return c.JSON(http.StatusOK, dto.PostResponse{ID: post.ID, Title: post.Title, Content: post.Content, Tags: post.Tags, Author: post.Username, LikeCount: post.LikeCount, Comments: response, CreatedAt: post.CreatedAt, UpdatedAt: post.UpdatedAt, Images: toPostImageResponses(post.Images)})
 }
 
 // GetPosts handles GET /posts.
@@ -92,7 +92,7 @@ func (h *PostQueryHandler) GetPosts(c echo.Context) error {
 	}
 	response := make([]dto.PostResponse, 0, len(posts))
 	for _, post := range posts {
-		response = append(response, dto.PostResponse{ID: post.ID, Title: post.Title, Content: post.Content, Tags: post.Tags, Author: post.Username, CreatedAt: post.CreatedAt, UpdatedAt: post.UpdatedAt})
+		response = append(response, dto.PostResponse{ID: post.ID, Title: post.Title, Content: post.Content, Tags: post.Tags, Author: post.Username, CreatedAt: post.CreatedAt, UpdatedAt: post.UpdatedAt, Images: toPostImageResponses(post.Images)})
 	}
 	nextCursorValue := ""
 	if nextCursor != nil {

@@ -76,3 +76,24 @@ func TestNewTimelineReader_PassesThroughErrors(t *testing.T) {
 
 	assert.ErrorIs(t, err, boom)
 }
+
+func TestNewTimelineReader_ProjectsImagesWithPublishedPaths(t *testing.T) {
+	posts := &fakePublishingPosts{posts: []*publishingdomain.Post{
+		{ID: 1, Username: "author", Title: "photos", Images: []publishingdomain.PostImage{
+			{ID: "img-a", Position: 1, Width: 300, Height: 200, AltText: "Boats", StorageKey: "post-images/img-a"},
+			{ID: "img-b", Position: 2, Width: 100, Height: 400},
+		}},
+		{ID: 2, Username: "author", Title: "text only"},
+	}}
+
+	timeline, err := NewTimelineReader(posts).GetFeed(context.Background(), []int{1}, nil, 11)
+	require.NoError(t, err)
+
+	require.Len(t, timeline[0].Images, 2)
+	assert.Equal(t, domain.TimelineImage{
+		ID: "img-a", Position: 1, Width: 300, Height: 200, AltText: "Boats",
+		Paths: domain.TimelineImagePaths{Thumb: "/media/images/img-a/thumb", Display: "/media/images/img-a/display", Full: "/media/images/img-a/full"},
+	}, timeline[0].Images[0])
+	assert.Equal(t, 2, timeline[0].Images[1].Position)
+	assert.Nil(t, timeline[1].Images, "text-only posts carry no images")
+}

@@ -44,7 +44,30 @@ func (r *timelineReader) GetFeed(ctx context.Context, userIDs []int, cursor *vo.
 			LikeCount: post.LikeCount,
 			CreatedAt: post.CreatedAt,
 			UpdatedAt: post.UpdatedAt,
+			Images:    timelineImages(post.Images),
 		})
 	}
 	return timeline, nil
+}
+
+func timelineImages(images []publishingdomain.PostImage) []domain.TimelineImage {
+	if len(images) == 0 {
+		return nil
+	}
+	out := make([]domain.TimelineImage, 0, len(images))
+	for _, image := range images {
+		out = append(out, domain.TimelineImage{
+			ID:       image.ID,
+			Position: image.Position,
+			Width:    image.Width,
+			Height:   image.Height,
+			AltText:  image.AltText,
+			Paths: domain.TimelineImagePaths{
+				Thumb:   image.Path(publishingdomain.VariantThumb),
+				Display: image.Path(publishingdomain.VariantDisplay),
+				Full:    image.Path(publishingdomain.VariantFull),
+			},
+		})
+	}
+	return out
 }

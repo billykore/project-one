@@ -44,6 +44,81 @@ services:
       - jwt-keys:/keys
     restart: "no"
 
+  # Builds the SeaweedFS S3 identity file from the media secret files, so key
+  # material never appears in environment variables or this file. The single
+  # identity may only read, write, and list the post-images bucket.
+  media-config:
+    image: docker.io/library/alpine:3.22
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        umask 077
+        access=$$(tr -d ' \r\n' < /run/secrets/media-access-key)
+        secret=$$(tr -d ' \r\n' < /run/secrets/media-secret-key)
+        [ -n "$$access" ] && [ -n "$$secret" ] || { echo "media secret files must not be empty" >&2; exit 1; }
+        printf '{"identities":[{"name":"projectone-media","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Read:post-images","Write:post-images","List:post-images"]}]}\n' "$$access" "$$secret" > /config/s3.json
+        chown 1000:1000 /config/s3.json
+    secrets:
+      - media-access-key
+      - media-secret-key
+    volumes:
+      - media-config:/config
+    restart: "no"
+
+  # S3-compatible post-image storage. Private to the Compose network: no host
+  # port is published, and anonymous requests are refused once an identity is
+  # configured. Not a /status dependency (see deployments/README.md).
+  seaweedfs:
+    image: docker.io/chrislusf/seaweedfs:4.53
+    command:
+      - server
+      - -dir=/data
+      - -ip=seaweedfs
+      - -ip.bind=0.0.0.0
+      - -master.volumeSizeLimitMB=1024
+      - -s3
+      - -s3.port=8333
+      - -s3.config=/config/s3.json
+    volumes:
+      - media-data:/data
+      - media-config:/config:ro
+    depends_on:
+      media-config:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8333/healthz"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Creates the private post-images bucket; safe to re-run. The filer can lag
+  # the S3 health check, so creation is retried until the bucket is listed
+  # (creating an existing bucket fails harmlessly).
+  media-init:
+    image: docker.io/chrislusf/seaweedfs:4.53
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -u
+        for attempt in $$(seq 1 30); do
+          echo "s3.bucket.create -name post-images" | weed shell -master=seaweedfs:9333 >/dev/null 2>&1
+          if echo "s3.bucket.list" | weed shell -master=seaweedfs:9333 2>/dev/null | grep -q "^ *post-images[[:space:]]"; then
+            echo "post-images bucket ready"
+            exit 0
+          fi
+          sleep 2
+        done
+        echo "post-images bucket was not created" >&2
+        exit 1
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+    restart: "no"
+
   backend:
     image: localhost/project-one:sha-3e2afe5aef62
     ports:
@@ -66,8 +141,18 @@ services:
       MESSAGE_BROKER_RABBITMQ_QUEUE: notifications
       MONITORING_USERNAME: projectone-metrics
       MONITORING_PASSWORD_FILE: /run/secrets/metrics-password
+      MEDIA_STORAGE_DRIVER: s3
+      MEDIA_STORAGE_S3_ENDPOINT: seaweedfs:8333
+      MEDIA_STORAGE_S3_BUCKET: post-images
+      MEDIA_STORAGE_S3_REGION: us-east-1
+      MEDIA_STORAGE_S3_USE_SSL: "false"
+      # File paths only; the key material stays in the secret files.
+      MEDIA_STORAGE_S3_ACCESS_KEY_FILE: /run/secrets/media-access-key
+      MEDIA_STORAGE_S3_SECRET_KEY_FILE: /run/secrets/media-secret-key
     secrets:
       - metrics-password
+      - media-access-key
+      - media-secret-key
     volumes:
       - jwt-keys:/keys:ro
     depends_on:
@@ -77,6 +162,8 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
+      media-init:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8080/status"]
       interval: 5s
@@ -173,9 +260,17 @@ volumes:
   grafana-data:
   loki-data:
   alloy-data:
+  media-data:
+  media-config:
 
 secrets:
   # Local monitoring credential consumed by both the backend and the
   # Prometheus scrape job. The file is ignored by version control.
   metrics-password:
     file: ./observability/secrets/metrics-password
+  # Post-image storage credentials, consumed by the backend and by
+  # media-config. The files are ignored by version control.
+  media-access-key:
+    file: ./media/secrets/media-access-key
+  media-secret-key:
+    file: ./media/secrets/media-secret-key

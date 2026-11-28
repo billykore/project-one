@@ -207,6 +207,12 @@ def _parse_request_params(tc: dict, swagger_entry: dict | None) -> dict:
                 v = v.strip()
                 result["path_values"][k] = v
 
+    # ---- Multipart file upload ----
+    # Pattern: Form: `file=@fixtures/images/plain.png` (path relative to test/api)
+    form_match = re.search(r"Form:\s*`([A-Za-z0-9_-]+)=@([^`]+)`", raw)
+    if form_match:
+        result["form_file"] = (form_match.group(1), form_match.group(2).strip())
+
     # ---- Parse body and query ----
     body, query = _extract_json_body(raw)
     if body:
@@ -574,7 +580,15 @@ def build_collection(test_cases: list[dict], swagger_index: dict) -> dict:
                 request["header"].extend(params["headers"])
 
             # Body
-            if params["body"] is not None:
+            if params.get("form_file"):
+                # Postman sets the multipart Content-Type and boundary itself.
+                field, src = params["form_file"]
+                request["header"] = [h for h in request["header"] if h["key"].lower() != "content-type"]
+                request["body"] = {
+                    "mode": "formdata",
+                    "formdata": [{"key": field, "type": "file", "src": src}],
+                }
+            elif params["body"] is not None:
                 request["body"] = {
                     "mode": "raw",
                     "raw": params["body"],

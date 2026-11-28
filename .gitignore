@@ -123,6 +123,12 @@ test-results/
 deployments/observability/secrets/
 deployments/observability/*.env
 
+# Local media storage secrets (MinIO root password, media service-account keys)
+deployments/media/secrets/
+
+# Development post-image storage (media_storage.driver: local)
+/data/media/
+
 .env
 .env.*
 !.env.example

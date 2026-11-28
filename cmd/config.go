@@ -8,6 +8,7 @@ import (
 	identityconfig "github.com/billykore/project-one/internal/identity/config"
 	operationsconfig "github.com/billykore/project-one/internal/operations/config"
 	pkgconfig "github.com/billykore/project-one/internal/pkg/config"
+	publishingconfig "github.com/billykore/project-one/internal/publishing/config"
 	"github.com/spf13/viper"
 )
 
@@ -20,6 +21,7 @@ type Config struct {
 	MessageBroker  pkgconfig.MessageBrokerConfig         `mapstructure:"message_broker"`
 	FeatureFlags   featureflagsconfig.FeatureFlagsConfig `mapstructure:"feature_flags"`
 	Monitoring     operationsconfig.MonitoringConfig     `mapstructure:"monitoring"`
+	MediaStorage   publishingconfig.MediaStorageConfig   `mapstructure:"media_storage"`
 }
 
 // ponytail: uses viper (already-installed dep). BindEnv needed so AutomaticEnv
@@ -39,6 +41,12 @@ func loadConfig(path string) (*Config, error) {
 	v.SetDefault("feature_flags.operators", []string{})
 	v.SetDefault("login_rate_limit.max_attempts", 5)
 	v.SetDefault("login_rate_limit.window", "1m")
+	v.SetDefault("media_storage.driver", publishingconfig.DriverLocal)
+	v.SetDefault("media_storage.local.root_dir", "./data/media")
+	v.SetDefault("media_storage.s3.region", "us-east-1")
+	v.SetDefault("media_storage.processing_concurrency", 2)
+	v.SetDefault("media_storage.unattached_ttl", "24h")
+	v.SetDefault("media_storage.cleanup_interval", "5m")
 	for _, key := range []string{
 		"app.port",
 		"app.env",
@@ -67,6 +75,17 @@ func loadConfig(path string) (*Config, error) {
 		"feature_flags.operators",
 		"monitoring.username",
 		"monitoring.password_file",
+		"media_storage.driver",
+		"media_storage.local.root_dir",
+		"media_storage.s3.endpoint",
+		"media_storage.s3.bucket",
+		"media_storage.s3.region",
+		"media_storage.s3.use_ssl",
+		"media_storage.s3.access_key_file",
+		"media_storage.s3.secret_key_file",
+		"media_storage.processing_concurrency",
+		"media_storage.unattached_ttl",
+		"media_storage.cleanup_interval",
 	} {
 		_ = v.BindEnv(key)
 	}
@@ -99,6 +118,9 @@ func loadConfig(path string) (*Config, error) {
 		return nil, err
 	}
 	if err := cfg.Monitoring.Validate(); err != nil {
+		return nil, err
+	}
+	if err := cfg.MediaStorage.Validate(cfg.App.Env); err != nil {
 		return nil, err
 	}
 

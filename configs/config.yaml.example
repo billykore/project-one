@@ -46,3 +46,20 @@ feature_flags:
 # monitoring:
 #   username: "projectone-metrics"
 #   password_file: "./deployments/observability/secrets/metrics-password"
+# Post image storage. "local" is for development only and is rejected when
+# app.env is "production". The s3 *_file keys are FILE PATHS to secrets, never
+# the key values themselves.
+media_storage:
+  driver: "local"            # local | s3
+  local:
+    root_dir: "./data/media"
+  s3:
+    endpoint: "localhost:9000"
+    bucket: "post-images"
+    region: "us-east-1"
+    use_ssl: false
+    access_key_file: "./deployments/media/secrets/media-access-key"
+    secret_key_file: "./deployments/media/secrets/media-secret-key"
+  processing_concurrency: 2  # simultaneous image decodes (bounds memory)
+  unattached_ttl: "24h"      # uploads never attached to a post are removed after this
+  cleanup_interval: "5m"     # how often expired/removed image bytes are deleted

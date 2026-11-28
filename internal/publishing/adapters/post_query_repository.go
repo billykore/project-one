@@ -22,18 +22,51 @@ func (r *postQueryRepository) GetByID(ctx context.Context, id int) (*domain.Post
 	if err != nil {
 		return nil, err
 	}
-	return model.toDomain(), nil
+	post := model.toDomain()
+	if err := withImages(ctx, r.db, []*domain.Post{post}); err != nil {
+		return nil, err
+	}
+	return post, nil
 }
 
 func (r *postQueryRepository) GetUserPosts(ctx context.Context, userID int, cursor *vo.Cursor, limit int) ([]*domain.Post, error) {
-	return findPosts(r.db.WithContext(ctx).Where("user_id = ?", userID).Where("deleted_at IS NULL"), cursor, limit)
+	posts, err := findPosts(r.db.WithContext(ctx).Where("user_id = ?", userID).Where("deleted_at IS NULL"), cursor, limit)
+	if err != nil {
+		return nil, err
+	}
+	return posts, withImages(ctx, r.db, posts)
 }
 
 func (r *postQueryRepository) GetFeed(ctx context.Context, userIDs []int, cursor *vo.Cursor, limit int) ([]*domain.Post, error) {
 	if len(userIDs) == 0 {
 		return []*domain.Post{}, nil
 	}
-	return findPosts(r.db.WithContext(ctx).Model(&postModel{}).Where("user_id IN ?", userIDs).Where("deleted_at IS NULL"), cursor, limit)
+	posts, err := findPosts(r.db.WithContext(ctx).Model(&postModel{}).Where("user_id IN ?", userIDs).Where("deleted_at IS NULL"), cursor, limit)
+	if err != nil {
+		return nil, err
+	}
+	return posts, withImages(ctx, r.db, posts)
+}
+
+// withImages loads the active images of a page of posts with one bounded
+// query and attaches them in position order. Posts without images keep a nil
+// Images slice, so their responses are unchanged.
+func withImages(ctx context.Context, db *gorm.DB, posts []*domain.Post) error {
+	if len(posts) == 0 {
+		return nil
+	}
+	ids := make([]int, 0, len(posts))
+	for _, post := range posts {
+		ids = append(ids, post.ID)
+	}
+	byPost, err := loadActiveImages(ctx, db, ids)
+	if err != nil {
+		return err
+	}
+	for _, post := range posts {
+		post.RestoreImages(byPost[post.ID])
+	}
+	return nil
 }
 
 func findPost(ctx context.Context, query *gorm.DB) (*postModel, error) {

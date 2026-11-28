@@ -1,0 +1,1 @@
+pre-change baseline (2026-11-27, make test-cover, no *_TEST_DSN set): total: (statements) 30.1%

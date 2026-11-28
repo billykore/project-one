@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { LikeButton } from "./like-button";
 import { CommentForm } from "./comment-form";
 import { CommentList } from "./comment-list";
@@ -128,7 +129,14 @@ export default function PostInteractionSection({
           isGuest={isGuest}
         />
         {!isGuest && (
-          <DeletePostButton postId={postId} postAuthor={postAuthor} />
+          <div className="flex items-center gap-2">
+            {postAuthor && currentUser === postAuthor && (
+              <Link href={`/posts/${postId}/edit`} className="btn btn-quiet">
+                Edit post
+              </Link>
+            )}
+            <DeletePostButton postId={postId} postAuthor={postAuthor} />
+          </div>
         )}
       </div>
 

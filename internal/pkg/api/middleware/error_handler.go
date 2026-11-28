@@ -4,6 +4,7 @@ package middleware
 import (
 	"errors"
 	"runtime/debug"
+	"strings"
 
 	"github.com/billykore/project-one/internal/pkg/api/dto"
 	"github.com/billykore/project-one/internal/pkg/ports"
@@ -32,7 +33,7 @@ func ErrorHandler(log ports.Logger, errorTypeBaseURL string, withStackTrace bool
 			// Response already written — handler bug. Log and do nothing.
 			log.Warn(c.Request().Context(), "error after response committed, cannot write error body",
 				"error", err.Error(),
-				"path", c.Request().URL.Path,
+				"path", logPath(c),
 			)
 			return
 		}
@@ -73,16 +74,18 @@ func ErrorHandler(log ports.Logger, errorTypeBaseURL string, withStackTrace bool
 		logFields := []any{
 			"request_id", requestID,
 			"method", c.Request().Method,
-			"path", c.Request().URL.Path,
+			"path", logPath(c),
 			"status", status,
 			"error_code", code,
 		}
 
 		// ponytail: extract username for log; never expose in error response.
-		if username, ok := c.Get("username").(string); ok && username != "" {
-			logFields = append(logFields, "user", username)
-		} else {
-			logFields = append(logFields, "user", "anonymous")
+		if !isPrivateLogPath(c.Request().URL.Path) {
+			if username, ok := c.Get("username").(string); ok && username != "" {
+				logFields = append(logFields, "user", username)
+			} else {
+				logFields = append(logFields, "user", "anonymous")
+			}
 		}
 
 		if withStackTrace {
@@ -108,13 +111,26 @@ func ErrorHandler(log ports.Logger, errorTypeBaseURL string, withStackTrace bool
 func validationErrors(errs validator.ValidationErrors) []dto.ValidationError {
 	items := make([]dto.ValidationError, 0, len(errs))
 	for _, fe := range errs {
+		field := fieldPath(fe)
 		items = append(items, dto.ValidationError{
-			Field:   fe.Field(),
+			Field:   field,
 			Reason:  fe.Tag(),
-			Message: tagMessage(fe.Field(), fe.Tag(), fe.Param()),
+			Message: tagMessage(field, fe.Tag(), fe.Param()),
 		})
 	}
 	return items
+}
+
+// fieldPath names a failing field. Top-level fields keep their bare name; a
+// field nested in a slice or struct keeps its path without the root type, for
+// example "Images[2].AltText", so the client can tell which element failed.
+func fieldPath(fe validator.FieldError) string {
+	namespace := fe.Namespace()
+	root := strings.IndexByte(namespace, '.')
+	if root < 0 || !strings.ContainsAny(namespace[root+1:], ".[") {
+		return fe.Field()
+	}
+	return namespace[root+1:]
 }
 
 // ponytail: simple lookup table for common validator tags instead of pulling in translator dependency.

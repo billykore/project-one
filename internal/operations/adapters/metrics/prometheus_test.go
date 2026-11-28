@@ -248,3 +248,22 @@ func TestLoadCredentialRejectsIncompleteOrMissingSecrets(t *testing.T) {
 		t.Fatalf("missing secret error = %v, want a file-not-found error", err)
 	}
 }
+
+func TestRegistererSharesTheScrapedRegistry(t *testing.T) {
+	recorder := NewPrometheus()
+	counter := prometheus.NewCounter(prometheus.CounterOpts{Name: "projectone_registerer_probe_total", Help: "probe"})
+	if err := recorder.Registerer().Register(counter); err != nil {
+		t.Fatalf("register: %v", err)
+	}
+	counter.Inc()
+	families, err := recorder.Gatherer().Gather()
+	if err != nil {
+		t.Fatalf("gather: %v", err)
+	}
+	for _, family := range families {
+		if family.GetName() == "projectone_registerer_probe_total" {
+			return
+		}
+	}
+	t.Fatal("collector registered through Registerer is not gathered")
+}

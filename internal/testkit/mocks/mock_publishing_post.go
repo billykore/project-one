@@ -180,18 +180,18 @@ func (m *MockPostCommandUseCase) EXPECT() *MockPostCommandUseCaseMockRecorder {
 }
 
 // CreatePost mocks base method.
-func (m *MockPostCommandUseCase) CreatePost(ctx context.Context, user *auth.Principal, title, content string, tags []string) (*domain.Post, error) {
+func (m *MockPostCommandUseCase) CreatePost(ctx context.Context, user *auth.Principal, input domain.NewPostInput) (*domain.Post, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "CreatePost", ctx, user, title, content, tags)
+	ret := m.ctrl.Call(m, "CreatePost", ctx, user, input)
 	ret0, _ := ret[0].(*domain.Post)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // CreatePost indicates an expected call of CreatePost.
-func (mr *MockPostCommandUseCaseMockRecorder) CreatePost(ctx, user, title, content, tags any) *gomock.Call {
+func (mr *MockPostCommandUseCaseMockRecorder) CreatePost(ctx, user, input any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreatePost", reflect.TypeOf((*MockPostCommandUseCase)(nil).CreatePost), ctx, user, title, content, tags)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreatePost", reflect.TypeOf((*MockPostCommandUseCase)(nil).CreatePost), ctx, user, input)
 }
 
 // DeletePost mocks base method.
@@ -239,18 +239,18 @@ func (mr *MockPostCommandUseCaseMockRecorder) UnlikePost(ctx, postID, actor any)
 }
 
 // UpdatePost mocks base method.
-func (m *MockPostCommandUseCase) UpdatePost(ctx context.Context, userID, postID int, title, content string) (*domain.Post, error) {
+func (m *MockPostCommandUseCase) UpdatePost(ctx context.Context, user *auth.Principal, postID int, input domain.PostUpdateInput) (*domain.Post, error) {
 	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "UpdatePost", ctx, userID, postID, title, content)
+	ret := m.ctrl.Call(m, "UpdatePost", ctx, user, postID, input)
 	ret0, _ := ret[0].(*domain.Post)
 	ret1, _ := ret[1].(error)
 	return ret0, ret1
 }
 
 // UpdatePost indicates an expected call of UpdatePost.
-func (mr *MockPostCommandUseCaseMockRecorder) UpdatePost(ctx, userID, postID, title, content any) *gomock.Call {
+func (mr *MockPostCommandUseCaseMockRecorder) UpdatePost(ctx, user, postID, input any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdatePost", reflect.TypeOf((*MockPostCommandUseCase)(nil).UpdatePost), ctx, userID, postID, title, content)
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdatePost", reflect.TypeOf((*MockPostCommandUseCase)(nil).UpdatePost), ctx, user, postID, input)
 }
 
 // MockPostQueryUseCase is a mock of PostQueryUseCase interface.

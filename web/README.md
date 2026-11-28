@@ -7,6 +7,7 @@ The frontend is a Next.js 16.2.9 App Router application built with React 19.2.4,
 - Registration, login, logout, and session-expiration feedback
 - A cursor-paginated home feed with automatic infinite-scroll loading
 - Post creation, post browsing, post details, comments, likes, and author-only controls
+- Post images: an upload composer with previews, alt text, keyboard reordering, and removal; galleries in the feed, post page, and profile; a full-size viewer; and an author-only post editor
 - User profiles, follower/following lists, follow actions, password changes, and profile editing
 - User search with debounced suggestions and a full results page
 - Persistent notifications with optimistic read actions and live SSE delivery
@@ -22,7 +23,8 @@ The frontend is a Next.js 16.2.9 App Router application built with React 19.2.4,
 | `/register` | Registration form |
 | `/posts` | All posts |
 | `/posts/create` | Create a post |
-| `/posts/[id]` | Post detail, likes, and comments |
+| `/posts/[id]` | Post detail, images, likes, and comments |
+| `/posts/[id]/edit` | Author-only editor for a post's text and images |
 | `/[username]` | Public-profile view inside the authenticated application shell |
 | `/search?q=...` | User search results |
 | `/settings/profile/edit` | Edit the signed-in user's name and username |
@@ -35,6 +37,8 @@ The Next.js proxy allows `/login`, `/register`, `/error`, static assets, and `/a
 - Client Components handle interactive forms, infinite scrolling, dropdowns, modals, comments, likes, follow actions, and notifications.
 - The post creation form uses a Server Action.
 - Route handlers under `app/api` proxy REST operations to the Go backend.
+- Post images use streaming route handlers in `lib/media-proxy.ts`: `POST /api/posts/images` forwards the multipart upload (with its boundary and cookies), `DELETE /api/posts/images/[id]` discards a pending upload, and `GET /api/media/images/[id]/[variant]` streams public image bytes with their cache headers and without cookies. Uploads never go through a Server Action.
+- Images render with `next/image` and the custom loader in `lib/image-loader.ts`, which picks the backend's `thumb`, `display`, or `full` variant by width. The built-in optimizer is deliberately bypassed: its cache would keep removed images reachable for hours.
 - `serverFetch` calls those same-origin route handlers from Server Components while forwarding the current cookies.
 
 ```mermaid

@@ -5,18 +5,28 @@ import { revalidatePath } from "next/cache";
 import { serverFetch } from "@/lib/server-fetch";
 import { ApiError, handleApiResponse } from "@/lib/errors";
 import { createPostSchema, FormState, CreatePostResponse } from "@/lib/types/create-post.types";
+import { problemMessage } from "@/lib/post-images-api";
+
+/** The composer submits the ordered image list as JSON in a hidden field. */
+function parseImages(value: FormDataEntryValue | null): unknown {
+  if (typeof value !== "string" || value === "") return [];
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
 
 export async function createPostAction(
   prevState: FormState,
   formData: FormData
 ): Promise<FormState> {
-  console.log("createPostAction FormData Entries:", Array.from(formData.entries()));
   const validatedFields = createPostSchema.safeParse({
     title: formData.get("title"),
-    content: formData.get("content"),
+    content: formData.get("content") ?? "",
     tags: formData.get("tags"),
+    images: parseImages(formData.get("images")),
   });
-  console.log("createPostAction validation:", validatedFields.error);
 
   if (!validatedFields.success) {
     const issue = validatedFields.error.issues
@@ -30,7 +40,7 @@ export async function createPostAction(
     };
   }
 
-  const { title, content, tags } = validatedFields.data;
+  const { title, content, tags, images } = validatedFields.data;
 
   // Transform tags string to string array
   const tagArray = tags
@@ -43,7 +53,7 @@ export async function createPostAction(
   try {
     const res = await serverFetch("/api/posts", {
       method: "POST",
-      body: JSON.stringify({ title, content, tags: tagArray }),
+      body: JSON.stringify(images.length > 0 ? { title, content, tags: tagArray, images } : { title, content, tags: tagArray }),
     });
     await handleApiResponse<CreatePostResponse>(res);
   } catch (err) {
@@ -52,7 +62,7 @@ export async function createPostAction(
         redirect("/login");
       }
       return {
-        message: err.message || "Backend error. Failed to Create Post.",
+        message: problemMessage(err) || "Backend error. Failed to Create Post.",
       };
     }
     return {
