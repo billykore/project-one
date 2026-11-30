@@ -139,6 +139,9 @@ deployments/media/secrets/
 # ------------------------------------------------------------------------------
 test/coverage
 
+# Postman CLI run reports (make postman-test)
+test/api/reports/
+
 # ------------------------------------------------------------------------------
 # Local agent tooling (installed skills / CLI state)
 # ------------------------------------------------------------------------------

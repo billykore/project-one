@@ -82,6 +82,25 @@ test-cover:
 	go tool cover -func=$(COVERAGE_DIR)/coverage.out | tail -1
 	@echo "Coverage report: $(COVERAGE_DIR)/coverage.html"
 
+# Postman CLI collection run settings (override on the command line)
+POSTMAN_COLLECTION := test/api/postman-collection.json
+POSTMAN_REPORT_DIR := test/api/reports
+base_url ?= http://localhost:8080
+
+## postman-test: Run the API collection with the Postman CLI (e.g., make postman-test folder="post-images (ordered flow)" token=<jwt> vars="other_users_post_id=42")
+.PHONY: postman-test
+postman-test:
+	@command -v postman >/dev/null 2>&1 || { echo "Error: 'postman' command not found. Install the Postman CLI first." >&2; exit 1; }
+	@mkdir -p $(POSTMAN_REPORT_DIR)
+	@echo "Running $(POSTMAN_COLLECTION) against $(base_url)$(if $(folder), (folder: $(folder)))"
+	@postman collection run $(POSTMAN_COLLECTION) \
+		--working-dir test/api \
+		--env-var "base_url=$(base_url)" \
+		$(if $(token),--env-var "token=$(token)") \
+		$(foreach var,$(vars),--env-var "$(var)") \
+		$(if $(folder),-i "$(folder)") \
+		-r cli,junit --reporter-junit-export $(POSTMAN_REPORT_DIR)/postman-junit.xml
+
 ## mocks: Generate test mocks
 .PHONY: mocks
 mocks:

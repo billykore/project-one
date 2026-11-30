@@ -17,6 +17,17 @@ Newman with `--working-dir test/api` so the fixtures resolve. Regenerate the
 image fixtures with
 `go run ./internal/publishing/adapters/imageprocessor/testdata/generate.go`.
 
+`TC-IMG-*` rows form one ordered flow and are generated into a single
+`post-images (ordered flow)` folder in table order. Their requests chain
+collection variables: uploads set `upload_id` and `previous_upload_id`, post
+creation sets `post_id`, and a post read sets `image_id` and
+`second_image_id`. Run that folder in order, for example
+`newman run test/api/postman-collection.json --folder "post-images (ordered flow)" --working-dir test/api`,
+after a login request has set `token`, with the `post-images` feature flag
+enabled for the account. The last three rows need a special account state
+(flag disabled, 20 pending uploads, another user's post) and are expected to
+fail in a normal run.
+
 The Postman generator requires PyYAML. Install it with `pip install pyyaml` if
 it is not already available. It writes to `test/api/postman-collection.json` by
 default; use its `--input-md`, `--swagger`, or `--output` options to override
