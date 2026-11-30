@@ -318,6 +318,10 @@ def _generate_test_script(tc: dict, status, expected_response: str, body_str: st
                 "\n    const r = pm.response.json();"
             )
             for key, val in schema.items():
+                if val == "absent":
+                    # The key must be omitted, e.g. images on text-only posts.
+                    parts.append(f'    pm.expect(r).to.not.have.property("{key}");')
+                    continue
                 js_type = _json_type_to_js(val)
                 parts.append(f'    pm.expect(r).to.have.property("{key}");')
                 if js_type:
@@ -326,6 +330,20 @@ def _generate_test_script(tc: dict, status, expected_response: str, body_str: st
                         f'("{js_type}");'
                     )
             parts.append("});")
+            if schema.get("images") == "array":
+                parts.append(POST_IMAGES_ASSERTIONS)
+
+    # Image bytes served by GET /media/images/{id}/{variant}
+    elif resp.lower() == "image bytes":
+        parts.append(IMAGE_BYTES_ASSERTIONS)
+
+    # 304 Not Modified / 204 No Content carry no body
+    elif resp.lower() in ("not modified", "no content"):
+        parts.append(
+            'pm.test("Response has no body", function () {'
+            '\n    pm.expect(pm.response.text()).to.equal("");'
+            "\n});"
+        )
 
     # Detect "Array of X objects" or "Array (may be empty)"
     elif resp.lower().startswith("array"):
@@ -449,7 +467,63 @@ def _generate_test_script(tc: dict, status, expected_response: str, body_str: st
             "}"
         )
 
+    # ---- Upload id extraction: keep the latest two pending uploads ----
+    if tc["method"] == "POST" and tc["endpoint"] == "/posts/images" and str(status) == "201":
+        parts.append(
+            "// Keep the two most recent uploads for later attach requests\n"
+            "const upload = pm.response.json();\n"
+            "if (upload && upload.upload_id) {\n"
+            '    pm.collectionVariables.set("previous_upload_id", pm.collectionVariables.get("upload_id") || "");\n'
+            '    pm.collectionVariables.set("upload_id", upload.upload_id);\n'
+            "}"
+        )
+
+    # ---- Image id extraction from a post read that returns images ----
+    if (
+        tc["method"] == "GET"
+        and tc["endpoint"] == "/posts/{id}"
+        and str(status) == "200"
+        and '"images":"array"' in resp.replace(" ", "")
+    ):
+        parts.append(
+            "// Remember the post's image ids for the media and edit requests\n"
+            "const read = pm.response.json();\n"
+            "if (read && Array.isArray(read.images) && read.images.length > 0) {\n"
+            '    pm.collectionVariables.set("image_id", read.images[0].id);\n'
+            '    pm.collectionVariables.set("second_image_id", read.images.length > 1 ? read.images[1].id : "");\n'
+            "}"
+        )
+
     return "\n".join(parts)
+
+
+# Structure and order of the images in a post response (FR-019, FR-023).
+POST_IMAGES_ASSERTIONS = (
+    'pm.test("Images are ordered and complete", function () {'
+    "\n    const images = pm.response.json().images;"
+    '\n    pm.expect(images).to.be.an("array").that.is.not.empty;'
+    "\n    images.forEach(function (image, i) {"
+    "\n        pm.expect(image.position).to.equal(i + 1);"
+    '\n        pm.expect(image.id).to.be.a("string");'
+    "\n        pm.expect(image.width).to.be.above(0);"
+    "\n        pm.expect(image.height).to.be.above(0);"
+    '\n        ["thumb", "display", "full"].forEach(function (variant) {'
+    '\n            pm.expect(image.urls[variant]).to.equal("/media/images/" + image.id + "/" + variant);'
+    "\n        });"
+    "\n    });"
+    "\n});"
+)
+
+# Image bytes and their cache/safety headers (FR-015, FR-017).
+IMAGE_BYTES_ASSERTIONS = (
+    'pm.test("Response is image bytes with safe cache headers", function () {'
+    '\n    pm.expect(pm.response.headers.get("Content-Type")).to.match(/^image\\/(jpeg|png)$/);'
+    '\n    pm.expect(pm.response.headers.get("Cache-Control")).to.equal("public, max-age=60");'
+    '\n    pm.expect(pm.response.headers.get("X-Content-Type-Options")).to.equal("nosniff");'
+    '\n    pm.expect(pm.response.headers.get("ETag")).to.be.a("string");'
+    "\n    pm.expect(pm.response.responseSize).to.be.above(0);"
+    "\n});"
+)
 
 
 def _json_type_to_js(val) -> str | None:
@@ -491,6 +565,10 @@ def type_label(tc: dict) -> str:
 # Postman collection builder
 # ---------------------------------------------------------------------------
 
+# Test-case id prefixes whose rows form one ordered, chained flow.
+FLOW_FOLDERS = {"TC-IMG-": "post-images (ordered flow)"}
+
+
 def build_collection(test_cases: list[dict], swagger_index: dict) -> dict:
     """Build the Postman Collection v2.1 JSON structure."""
     collection = {
@@ -508,16 +586,26 @@ def build_collection(test_cases: list[dict], swagger_index: dict) -> dict:
             {"key": "test_email", "value": "geralt@gmail.com"},
             {"key": "test_password", "value": "p@ssw0Rd"},
             {"key": "post_id", "value": ""},
+            {"key": "upload_id", "value": ""},
+            {"key": "previous_upload_id", "value": ""},
+            {"key": "image_id", "value": ""},
+            {"key": "second_image_id", "value": ""},
+            # Set per run (for example --env-var) for the cross-account check.
+            {"key": "other_users_post_id", "value": ""},
         ],
         "item": [],
     }
 
-    # Group by endpoint
+    # Group by endpoint. Flow suites (see FLOW_FOLDERS) stay together in
+    # table order because their requests chain collection variables.
     groups: dict[str, list[dict]] = {}
     for tc in test_cases:
         endpoint = tc["endpoint"]
         # Normalize endpoint for grouping: strip leading / and replace {placeholder} with {param}
         key = endpoint.lstrip("/")
+        for prefix, folder in FLOW_FOLDERS.items():
+            if tc["id"].startswith(prefix):
+                key = folder
         if key not in groups:
             groups[key] = []
         groups[key].append(tc)
