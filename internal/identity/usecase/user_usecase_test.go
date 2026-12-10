@@ -147,7 +147,7 @@ func TestUserUseCase_ChangePassword(t *testing.T) {
 			Password: "hashed_old_password",
 		}
 		mockRepo.EXPECT().GetUserByID(ctx, userID).Return(existingUser, nil)
-		mockHasher.EXPECT().Compare(ctx, "old_password", "hashed_old_password").Return(nil)
+		mockHasher.EXPECT().Verify(ctx, "old_password", "hashed_old_password").Return(nil)
 		mockHasher.EXPECT().Hash(ctx, "new_password_123").Return("hashed_new_password", nil)
 		mockRepo.EXPECT().UpdateUser(ctx, gomock.Any()).DoAndReturn(func(ctx context.Context, u *domain.User) error {
 			assert.Equal(t, "hashed_new_password", u.Password)
@@ -172,7 +172,7 @@ func TestUserUseCase_ChangePassword(t *testing.T) {
 			Password: "hashed_old_password",
 		}
 		mockRepo.EXPECT().GetUserByID(ctx, userID).Return(existingUser, nil)
-		mockHasher.EXPECT().Compare(ctx, "wrong_old_password", "hashed_old_password").Return(domain.ErrInvalidCredentials)
+		mockHasher.EXPECT().Verify(ctx, "wrong_old_password", "hashed_old_password").Return(domain.ErrInvalidCredentials)
 
 		err := svc.ChangePassword(ctx, userID, "wrong_old_password", "new_password_123")
 		assert.ErrorIs(t, err, domain.ErrInvalidCredentials)
@@ -185,7 +185,7 @@ func TestUserUseCase_ChangePassword(t *testing.T) {
 			Password: "hashed_old_password",
 		}
 		mockRepo.EXPECT().GetUserByID(ctx, userID).Return(existingUser, nil)
-		mockHasher.EXPECT().Compare(ctx, "old_password", "hashed_old_password").Return(nil)
+		mockHasher.EXPECT().Verify(ctx, "old_password", "hashed_old_password").Return(nil)
 
 		err := svc.ChangePassword(ctx, userID, "old_password", "short")
 		assert.ErrorIs(t, err, domain.ErrPasswordTooShort)

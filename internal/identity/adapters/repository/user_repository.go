@@ -122,8 +122,9 @@ func (r *userRepository) UpdateUser(ctx context.Context, user *domain.User) erro
 			if strings.Contains(err.Error(), "username") {
 				return domain.ErrUsernameAlreadyTaken
 			}
-			return fmt.Errorf("%w: %v", problem.ErrRepositoryFailure, err)
+			return domain.ErrEmailAlreadyRegistered
 		}
+		return fmt.Errorf("%w: %v", problem.ErrRepositoryFailure, err)
 	}
 	return nil
 }
