@@ -40,20 +40,6 @@ func (m *MockHasher) EXPECT() *MockHasherMockRecorder {
 	return m.recorder
 }
 
-// Compare mocks base method.
-func (m *MockHasher) Compare(ctx context.Context, password, hash string) error {
-	m.ctrl.T.Helper()
-	ret := m.ctrl.Call(m, "Compare", ctx, password, hash)
-	ret0, _ := ret[0].(error)
-	return ret0
-}
-
-// Compare indicates an expected call of Compare.
-func (mr *MockHasherMockRecorder) Compare(ctx, password, hash any) *gomock.Call {
-	mr.mock.ctrl.T.Helper()
-	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Compare", reflect.TypeOf((*MockHasher)(nil).Compare), ctx, password, hash)
-}
-
 // Hash mocks base method.
 func (m *MockHasher) Hash(ctx context.Context, password string) (string, error) {
 	m.ctrl.T.Helper()
@@ -81,4 +67,18 @@ func (m *MockHasher) NeedsRehash(hash string) bool {
 func (mr *MockHasherMockRecorder) NeedsRehash(hash any) *gomock.Call {
 	mr.mock.ctrl.T.Helper()
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "NeedsRehash", reflect.TypeOf((*MockHasher)(nil).NeedsRehash), hash)
+}
+
+// Verify mocks base method.
+func (m *MockHasher) Verify(ctx context.Context, password, hash string) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "Verify", ctx, password, hash)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// Verify indicates an expected call of Verify.
+func (mr *MockHasherMockRecorder) Verify(ctx, password, hash any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Verify", reflect.TypeOf((*MockHasher)(nil).Verify), ctx, password, hash)
 }

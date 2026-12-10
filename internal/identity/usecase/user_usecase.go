@@ -92,7 +92,7 @@ func (s *userUseCase) ChangePassword(ctx context.Context, userID int, oldPasswor
 	}
 
 	// 2. Validate current password
-	if err := s.hasher.Compare(ctx, oldPassword, user.Password); err != nil {
+	if err := s.hasher.Verify(ctx, oldPassword, user.Password); err != nil {
 		return domain.ErrInvalidCredentials
 	}
 

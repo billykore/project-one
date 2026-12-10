@@ -83,7 +83,7 @@ func (h *argon2idHasher) Hash(_ context.Context, password string) (string, error
 	return encodeArgon2id(h.params, salt, key), nil
 }
 
-func (h *argon2idHasher) Compare(_ context.Context, password, hash string) error {
+func (h *argon2idHasher) Verify(_ context.Context, password, hash string) error {
 	if isBcryptHash(hash) {
 		if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)); err != nil {
 			return fmt.Errorf("%w: %v", domain.ErrInvalidCredentials, err)

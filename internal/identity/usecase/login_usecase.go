@@ -58,8 +58,8 @@ func (s *loginUseCase) Login(ctx context.Context, email, password string) (*doma
 		return nil, fmt.Errorf("get user by email: %w", domain.ErrInvalidCredentials)
 	}
 
-	// 2. Compare passwords
-	if err := s.hasher.Compare(ctx, password, user.Password); err != nil {
+	// 2. Verify password
+	if err := s.hasher.Verify(ctx, password, user.Password); err != nil {
 		s.log.Error(ctx, "password mismatch during login", "email", email, "error", err)
 		return nil, fmt.Errorf("compare passwords: %w", domain.ErrInvalidCredentials)
 	}

@@ -44,7 +44,7 @@ func TestLoginUseCase_Login_WithMocks(t *testing.T) {
 				accessToken := &domain.UserToken{Token: "access", ExpiresAt: exp}
 
 				mockRepo.EXPECT().GetUserByEmail(gomock.Any(), "user@example.com").Return(user, nil)
-				mockHasher.EXPECT().Compare(gomock.Any(), "password123", "hashed_password").Return(nil)
+				mockHasher.EXPECT().Verify(gomock.Any(), "password123", "hashed_password").Return(nil)
 				mockHasher.EXPECT().NeedsRehash("hashed_password").Return(false)
 				mockTokens.EXPECT().GenerateTokens(gomock.Any(), user).Return(accessToken, nil)
 				mockUserTokens.EXPECT().StoreToken(gomock.Any(), &domain.UserToken{
@@ -75,7 +75,7 @@ func TestLoginUseCase_Login_WithMocks(t *testing.T) {
 			setup: func() {
 				user := &domain.User{ID: 1, Email: "user@example.com", Password: "hashed_password"}
 				mockRepo.EXPECT().GetUserByEmail(gomock.Any(), "user@example.com").Return(user, nil)
-				mockHasher.EXPECT().Compare(gomock.Any(), "wrongpassword", "hashed_password").Return(errors.New("mismatch"))
+				mockHasher.EXPECT().Verify(gomock.Any(), "wrongpassword", "hashed_password").Return(errors.New("mismatch"))
 				mockLogger.EXPECT().Error(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any())
 			},
 			wantErr: domain.ErrInvalidCredentials,
@@ -87,7 +87,7 @@ func TestLoginUseCase_Login_WithMocks(t *testing.T) {
 			setup: func() {
 				user := &domain.User{ID: 1, Email: "user@example.com", Password: "hashed_password"}
 				mockRepo.EXPECT().GetUserByEmail(gomock.Any(), "user@example.com").Return(user, nil)
-				mockHasher.EXPECT().Compare(gomock.Any(), "password123", "hashed_password").Return(nil)
+				mockHasher.EXPECT().Verify(gomock.Any(), "password123", "hashed_password").Return(nil)
 				mockHasher.EXPECT().NeedsRehash("hashed_password").Return(false)
 				mockTokens.EXPECT().GenerateTokens(gomock.Any(), user).Return(nil, errors.New("token error"))
 				mockLogger.EXPECT().Error(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any())
@@ -232,7 +232,7 @@ func TestLoginUseCase_Login_RehashesLegacyPassword(t *testing.T) {
 
 			mockLimiter.EXPECT().Allow(gomock.Any(), "legacy@example.com").Return(true, time.Duration(0))
 			mockRepo.EXPECT().GetUserByEmail(gomock.Any(), "legacy@example.com").Return(user, nil)
-			mockHasher.EXPECT().Compare(gomock.Any(), "password123", legacyHash).Return(nil)
+			mockHasher.EXPECT().Verify(gomock.Any(), "password123", legacyHash).Return(nil)
 			mockHasher.EXPECT().NeedsRehash(legacyHash).Return(true)
 			mockHasher.EXPECT().Hash(gomock.Any(), "password123").Return(upgradedHash, nil)
 			mockRepo.EXPECT().UpdateUser(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, u *domain.User) error {

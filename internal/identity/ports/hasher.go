@@ -6,9 +6,9 @@ import "context"
 type Hasher interface {
 	// Hash returns the hashed version of the password.
 	Hash(ctx context.Context, password string) (string, error)
-	// Compare checks if the password matches the hash.
-	Compare(ctx context.Context, password, hash string) error
+	// Verify checks if the password matches the hash.
+	Verify(ctx context.Context, password, hash string) error
 	// NeedsRehash reports whether a stored hash uses a legacy algorithm or
-	// outdated parameters and should be replaced after a successful Compare.
+	// outdated parameters and should be replaced after a successful Verify.
 	NeedsRehash(hash string) bool
 }
