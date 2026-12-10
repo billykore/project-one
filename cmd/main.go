@@ -184,7 +184,7 @@ func newApplication(ctx context.Context, cfg *Config, privateKey *rsa.PrivateKey
 	outboxDispatcher.Start(ctx)
 
 	tokenSvc := token.NewJWTTokenService(privateKey, publicKey, cfg.JWT.ExpirationTime)
-	hasherSvc := identityhasher.NewBcryptHasher()
+	hasherSvc := identityhasher.NewArgon2idHasher()
 	authenticator := identityusecase.NewAuthenticationUseCase(tokenSvc, userTokenRepo, userRepo)
 
 	loginLimiter := identityratelimit.NewFixedWindowLimiter(cfg.LoginRateLimit.MaxAttempts, cfg.LoginRateLimit.Window)

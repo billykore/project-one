@@ -45,6 +45,7 @@ func TestLoginUseCase_Login_WithMocks(t *testing.T) {
 
 				mockRepo.EXPECT().GetUserByEmail(gomock.Any(), "user@example.com").Return(user, nil)
 				mockHasher.EXPECT().Compare(gomock.Any(), "password123", "hashed_password").Return(nil)
+				mockHasher.EXPECT().NeedsRehash("hashed_password").Return(false)
 				mockTokens.EXPECT().GenerateTokens(gomock.Any(), user).Return(accessToken, nil)
 				mockUserTokens.EXPECT().StoreToken(gomock.Any(), &domain.UserToken{
 					UserID:    user.ID,
@@ -87,6 +88,7 @@ func TestLoginUseCase_Login_WithMocks(t *testing.T) {
 				user := &domain.User{ID: 1, Email: "user@example.com", Password: "hashed_password"}
 				mockRepo.EXPECT().GetUserByEmail(gomock.Any(), "user@example.com").Return(user, nil)
 				mockHasher.EXPECT().Compare(gomock.Any(), "password123", "hashed_password").Return(nil)
+				mockHasher.EXPECT().NeedsRehash("hashed_password").Return(false)
 				mockTokens.EXPECT().GenerateTokens(gomock.Any(), user).Return(nil, errors.New("token error"))
 				mockLogger.EXPECT().Error(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any())
 			},
@@ -196,5 +198,68 @@ func TestLoginUseCase_Login_RateLimited(t *testing.T) {
 	}
 	if throttled.RetryAfter != 42*time.Second {
 		t.Errorf("RetryAfter = %v, want %v", throttled.RetryAfter, 42*time.Second)
+	}
+}
+
+func TestLoginUseCase_Login_RehashesLegacyPassword(t *testing.T) {
+	const legacyHash = "$2a$10$legacy"
+	const upgradedHash = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$a2V5"
+
+	tests := []struct {
+		name      string
+		updateErr error
+		wantHash  string
+		logLevel  string
+	}{
+		{name: "upgrade stored", updateErr: nil, wantHash: upgradedHash, logLevel: "info"},
+		{name: "upgrade failure does not block login", updateErr: problem.ErrRepositoryFailure, wantHash: legacyHash, logLevel: "warn"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+
+			mockRepo := mocks.NewMockUserRepository(ctrl)
+			mockTokens := mocks.NewMockTokenService(ctrl)
+			mockUserTokens := mocks.NewMockTokenRepository(ctrl)
+			mockHasher := mocks.NewMockHasher(ctrl)
+			mockLimiter := mocks.NewMockLoginAttemptLimiter(ctrl)
+			mockLogger := mocks.NewMockLogger(ctrl)
+			svc := NewLoginUseCase(mockRepo, mockTokens, mockUserTokens, mockHasher, mockLimiter, mockLogger)
+
+			user := &domain.User{ID: 7, Username: "legacy", Email: "legacy@example.com", Password: legacyHash}
+			accessToken := &domain.UserToken{Token: "access", ExpiresAt: time.Now().Add(time.Hour)}
+
+			mockLimiter.EXPECT().Allow(gomock.Any(), "legacy@example.com").Return(true, time.Duration(0))
+			mockRepo.EXPECT().GetUserByEmail(gomock.Any(), "legacy@example.com").Return(user, nil)
+			mockHasher.EXPECT().Compare(gomock.Any(), "password123", legacyHash).Return(nil)
+			mockHasher.EXPECT().NeedsRehash(legacyHash).Return(true)
+			mockHasher.EXPECT().Hash(gomock.Any(), "password123").Return(upgradedHash, nil)
+			mockRepo.EXPECT().UpdateUser(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, u *domain.User) error {
+				if u.ID != 7 || u.Password != upgradedHash {
+					t.Errorf("UpdateUser() user = %+v, want ID 7 with upgraded hash", u)
+				}
+				return tt.updateErr
+			})
+			if tt.logLevel == "info" {
+				mockLogger.EXPECT().Info(gomock.Any(), "password hash upgraded during login", "userID", 7)
+			} else {
+				mockLogger.EXPECT().Warn(gomock.Any(), "failed to store rehashed password during login", "userID", 7, "error", tt.updateErr)
+			}
+			mockTokens.EXPECT().GenerateTokens(gomock.Any(), user).Return(accessToken, nil)
+			mockUserTokens.EXPECT().StoreToken(gomock.Any(), gomock.Any()).Return(nil)
+			mockLogger.EXPECT().Info(gomock.Any(), "user logged in successfully", gomock.Any(), gomock.Any())
+
+			access, err := svc.Login(context.Background(), "legacy@example.com", "password123")
+			if err != nil {
+				t.Fatalf("Login() unexpected error = %v", err)
+			}
+			if access == nil || access.Token != "access" {
+				t.Errorf("Login() access = %v, want token %q", access, "access")
+			}
+			if user.Password != tt.wantHash {
+				t.Errorf("user.Password = %q, want %q", user.Password, tt.wantHash)
+			}
+		})
 	}
 }

@@ -45,7 +45,7 @@ func NewLoginUseCase(
 
 func (s *loginUseCase) Login(ctx context.Context, email, password string) (*domain.UserToken, error) {
 	// 0. Bound attempts per account before any lookup or password hashing, so
-	// a throttled account costs neither a database query nor a bcrypt compare.
+	// a throttled account costs neither a database query nor a password hash compare.
 	if allowed, retryAfter := s.limiter.Allow(ctx, loginAttemptKey(email)); !allowed {
 		s.log.Warn(ctx, "login attempt rejected by rate limit", "retry_after_seconds", int(retryAfter.Seconds()))
 		return nil, &domain.LoginThrottledError{RetryAfter: retryAfter}
@@ -62,6 +62,12 @@ func (s *loginUseCase) Login(ctx context.Context, email, password string) (*doma
 	if err := s.hasher.Compare(ctx, password, user.Password); err != nil {
 		s.log.Error(ctx, "password mismatch during login", "email", email, "error", err)
 		return nil, fmt.Errorf("compare passwords: %w", domain.ErrInvalidCredentials)
+	}
+
+	// 2a. Transparently upgrade legacy (bcrypt) or outdated hashes while the
+	// plaintext is known. Failure must not block an otherwise valid login.
+	if s.hasher.NeedsRehash(user.Password) {
+		s.rehashPassword(ctx, user, password)
 	}
 
 	// 3. Generate tokens
@@ -97,6 +103,24 @@ func (s *loginUseCase) Logout(ctx context.Context, userID int) error {
 
 	s.log.Info(ctx, "user logged out successfully", "userID", userID)
 	return nil
+}
+
+// rehashPassword replaces the stored hash with one from the current hasher
+// configuration. Errors are logged and otherwise ignored.
+func (s *loginUseCase) rehashPassword(ctx context.Context, user *domain.User, password string) {
+	newHash, err := s.hasher.Hash(ctx, password)
+	if err != nil {
+		s.log.Warn(ctx, "password rehash failed during login", "userID", user.ID, "error", err)
+		return
+	}
+	previous := user.Password
+	user.Password = newHash
+	if err := s.repo.UpdateUser(ctx, user); err != nil {
+		user.Password = previous
+		s.log.Warn(ctx, "failed to store rehashed password during login", "userID", user.ID, "error", err)
+		return
+	}
+	s.log.Info(ctx, "password hash upgraded during login", "userID", user.ID)
 }
 
 // loginAttemptKey normalizes an email so case or surrounding whitespace
