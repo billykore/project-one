@@ -19,7 +19,7 @@
 | `alloy` | `docker.io/grafana/alloy:v1.19.2` | None | Filters and forwards backend container logs |
 | `grafana` | `docker.io/grafana/grafana:12.2.0` | `3001` | Serves metrics dashboards and Loki Explore |
 
-PostgreSQL, RabbitMQ, SeaweedFS, and the backend have health checks. The backend starts only after the database and broker are healthy, JWT key preparation has completed, and the `post-images` bucket exists; Prometheus starts after the backend container is created and Grafana after Prometheus. The frontend starts after the backend container is created. The backend probe uses Alpine's built-in `wget` to request `/status`.
+PostgreSQL, RabbitMQ, SeaweedFS, and the backend have health checks. The backend starts only after the database and broker are healthy, JWT key preparation has completed, and the `post-images` bucket exists; Prometheus starts after the backend container is created and Grafana after Prometheus. The frontend starts after the backend container is created. The backend probe runs `/server -healthcheck` to request `/status`.
 
 ## Prerequisites
 
@@ -266,4 +266,4 @@ The stack uses nine named volumes:
 
 ## Container images
 
-The backend image uses a Go 1.27.4 Alpine build stage and an Alpine runtime with BusyBox `wget` for its health probe; it executes as UID/GID 65532. The frontend image uses Node.js 24 Alpine, Next.js standalone output, and the unprivileged `node` user.
+The backend image uses a Go 1.27.4 Alpine build stage and a `gcr.io/distroless/static-debian12:nonroot` runtime, using `/server -healthcheck` for its health probe; it executes as UID/GID 65532. The frontend image uses Node.js 24 Alpine, Next.js standalone output, and the unprivileged `node` user.

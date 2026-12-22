@@ -120,7 +120,7 @@ services:
     restart: "no"
 
   backend:
-    image: localhost/project-one:sha-3e2afe5aef62
+    image: localhost/project-one:sha-e9ee9942767c
     ports:
       - "8080:8080"
     environment:
@@ -165,7 +165,7 @@ services:
       media-init:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8080/status"]
+      test: ["CMD", "/server", "-healthcheck"]
       interval: 5s
       timeout: 5s
       retries: 10

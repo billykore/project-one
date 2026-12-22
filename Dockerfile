@@ -20,7 +20,7 @@ RUN CGO_ENABLED=0 go build -trimpath \
     -X main.BuildDate=${BUILD_DATE}" \
     -o /server ./cmd
 
-FROM docker.io/library/alpine:3.22
+FROM gcr.io/distroless/static-debian12:nonroot
 
 # Re-declare ARG di stage baru karena scope ARG tidak lintas stage
 ARG GIT_TAG=dev
@@ -32,7 +32,9 @@ LABEL org.opencontainers.image.version="${GIT_TAG}" \
       org.opencontainers.image.revision="${GIT_SHA}" \
       org.opencontainers.image.created="${BUILD_DATE}"
 
-COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+# Base image :nonroot memakai /home/nonroot; pertahankan / agar path relatif
+# (./configs, ./data/media) tetap sama
+WORKDIR /
 COPY --from=builder /server /server
 
 USER 65532:65532
