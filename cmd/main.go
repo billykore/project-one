@@ -5,6 +5,7 @@ import (
 	"crypto/rsa"
 	"flag"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/signal"
@@ -88,7 +89,12 @@ type application struct {
 
 func main() {
 	configPath := flag.String("config", "./configs", "path to config directory")
+	healthcheck := flag.Bool("healthcheck", false, "run HTTP health check against /status and exit")
 	flag.Parse()
+
+	if *healthcheck {
+		os.Exit(runHealthcheck(os.Getenv("APP_PORT"), os.Stderr))
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -387,4 +393,36 @@ func setupDB(dbConfig config.DatabaseConfig) (*gorm.DB, error) {
 	}
 
 	return db, nil
+}
+
+// runHealthcheck probes the local /status endpoint and returns an exit code
+// for container health checks without requiring shell or wget in distroless.
+func runHealthcheck(port string, stderr io.Writer) int {
+	if port == "" {
+		port = "8080"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	if err := checkStatus(ctx, fmt.Sprintf("http://127.0.0.1:%s/status", port)); err != nil {
+		_, _ = fmt.Fprintf(stderr, "healthcheck failed: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+func checkStatus(ctx context.Context, url string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Timeout: 4 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected status code: %d", resp.StatusCode)
+	}
+	return nil
 }

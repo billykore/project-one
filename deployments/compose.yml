@@ -165,7 +165,7 @@ services:
       media-init:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "-", "http://localhost:8080/status"]
+      test: ["CMD", "/server", "-healthcheck"]
       interval: 5s
       timeout: 5s
       retries: 10

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -127,4 +129,71 @@ func TestMetricsRouteRejectsEveryRequestWhenMonitoringIsUnconfigured(t *testing.
 	if response.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d without configured monitoring credentials", response.Code, http.StatusUnauthorized)
 	}
+}
+
+func TestCheckStatus(t *testing.T) {
+	t.Run("returns nil when status endpoint responds 200 OK", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/status" {
+				t.Fatalf("path = %q, want /status", r.URL.Path)
+			}
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer srv.Close()
+
+		if err := checkStatus(context.Background(), srv.URL+"/status"); err != nil {
+			t.Fatalf("checkStatus returned %v, want nil", err)
+		}
+	})
+
+	t.Run("returns error when status endpoint responds non-200", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}))
+		defer srv.Close()
+
+		if err := checkStatus(context.Background(), srv.URL+"/status"); err == nil {
+			t.Fatal("checkStatus returned nil, want error for 503 response")
+		}
+	})
+
+	t.Run("returns error when endpoint is unreachable", func(t *testing.T) {
+		srv := httptest.NewServer(http.NewServeMux())
+		url := srv.URL + "/status"
+		srv.Close()
+
+		if err := checkStatus(context.Background(), url); err == nil {
+			t.Fatal("checkStatus returned nil, want error for closed server")
+		}
+	})
+}
+
+func TestRunHealthcheck(t *testing.T) {
+	status := http.StatusOK
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+	}))
+	defer srv.Close()
+	_, port, err := net.SplitHostPort(srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatalf("split listener address: %v", err)
+	}
+
+	t.Run("exits 0 silently when ready", func(t *testing.T) {
+		var stderr bytes.Buffer
+		if code := runHealthcheck(port, &stderr); code != 0 || stderr.Len() != 0 {
+			t.Fatalf("code = %d, stderr = %q, want 0 and no output", code, stderr.String())
+		}
+	})
+
+	t.Run("exits 1 and reports the cause when not ready", func(t *testing.T) {
+		status = http.StatusServiceUnavailable
+		var stderr bytes.Buffer
+		if code := runHealthcheck(port, &stderr); code != 1 {
+			t.Fatalf("code = %d, want 1", code)
+		}
+		if want := "healthcheck failed: unexpected status code: 503\n"; stderr.String() != want {
+			t.Fatalf("stderr = %q, want %q", stderr.String(), want)
+		}
+	})
 }
