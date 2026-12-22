@@ -1,6 +1,6 @@
 # Project One frontend
 
-The frontend is a Next.js 16.2.9 App Router application built with React 19.2.4, TypeScript, and Tailwind CSS 4. It communicates with the Go API through same-origin Next.js route handlers, so the backend URL and authentication cookies stay on the server side.
+The frontend is a Next.js 16.5.3 App Router application built with React 19.2.4, TypeScript, and Tailwind CSS 4. It communicates with the Go API through same-origin Next.js route handlers, so the backend URL and authentication cookies stay on the server side.
 
 ## User-facing features
 
