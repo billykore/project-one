@@ -19,6 +19,10 @@ type UserRepository interface {
 	CreateUser(ctx context.Context, user *domain.User) error
 	// UpdateUser updates user details, including password if changed.
 	UpdateUser(ctx context.Context, user *domain.User) error
+	// ReplacePasswordHash stores newHash only while the user's stored hash is
+	// still oldHash, and touches no other profile field. It reports false when
+	// the stored hash has changed in the meantime.
+	ReplacePasswordHash(ctx context.Context, userID int, oldHash, newHash string) (bool, error)
 	// UpdateProfile updates the mutable profile fields (first_name, last_name, username).
 	UpdateProfile(ctx context.Context, user *domain.User) error
 }

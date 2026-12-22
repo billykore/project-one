@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -60,6 +61,9 @@ func (s *loginUseCase) Login(ctx context.Context, email, password string) (*doma
 
 	// 2. Verify password
 	if err := s.hasher.Verify(ctx, password, user.Password); err != nil {
+		if isContextError(err) {
+			return nil, fmt.Errorf("verify password: %w", err)
+		}
 		s.log.Error(ctx, "password mismatch during login", "email", email, "error", err)
 		return nil, fmt.Errorf("compare passwords: %w", domain.ErrInvalidCredentials)
 	}
@@ -106,21 +110,30 @@ func (s *loginUseCase) Logout(ctx context.Context, userID int) error {
 }
 
 // rehashPassword replaces the stored hash with one from the current hasher
-// configuration. Errors are logged and otherwise ignored.
+// configuration, unless the password was changed since user was read. Errors
+// are logged and otherwise ignored.
 func (s *loginUseCase) rehashPassword(ctx context.Context, user *domain.User, password string) {
 	newHash, err := s.hasher.Hash(ctx, password)
 	if err != nil {
 		s.log.Warn(ctx, "password rehash failed during login", "userID", user.ID, "error", err)
 		return
 	}
-	previous := user.Password
-	user.Password = newHash
-	if err := s.repo.UpdateUser(ctx, user); err != nil {
-		user.Password = previous
+	replaced, err := s.repo.ReplacePasswordHash(ctx, user.ID, user.Password, newHash)
+	if err != nil {
 		s.log.Warn(ctx, "failed to store rehashed password during login", "userID", user.ID, "error", err)
 		return
 	}
+	if !replaced {
+		s.log.Info(ctx, "password hash upgrade skipped, password changed during login", "userID", user.ID)
+		return
+	}
 	s.log.Info(ctx, "password hash upgraded during login", "userID", user.ID)
+}
+
+// isContextError reports whether err means the request ended, which says
+// nothing about the submitted credentials.
+func isContextError(err error) bool {
+	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 // loginAttemptKey normalizes an email so case or surrounding whitespace

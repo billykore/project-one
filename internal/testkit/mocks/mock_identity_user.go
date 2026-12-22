@@ -101,6 +101,21 @@ func (mr *MockUserRepositoryMockRecorder) GetUserByUsername(ctx, username any) *
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetUserByUsername", reflect.TypeOf((*MockUserRepository)(nil).GetUserByUsername), ctx, username)
 }
 
+// ReplacePasswordHash mocks base method.
+func (m *MockUserRepository) ReplacePasswordHash(ctx context.Context, userID int, oldHash, newHash string) (bool, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "ReplacePasswordHash", ctx, userID, oldHash, newHash)
+	ret0, _ := ret[0].(bool)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// ReplacePasswordHash indicates an expected call of ReplacePasswordHash.
+func (mr *MockUserRepositoryMockRecorder) ReplacePasswordHash(ctx, userID, oldHash, newHash any) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReplacePasswordHash", reflect.TypeOf((*MockUserRepository)(nil).ReplacePasswordHash), ctx, userID, oldHash, newHash)
+}
+
 // UpdateProfile mocks base method.
 func (m *MockUserRepository) UpdateProfile(ctx context.Context, user *domain.User) error {
 	m.ctrl.T.Helper()
