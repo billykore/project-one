@@ -31,7 +31,7 @@ Project One is a full-stack social publishing application. It combines a Go/Echo
 
 ### Frontend
 
-- Next.js 16.2.9 with the App Router
+- Next.js 16.5.3 with the App Router
 - React 19.2.4 and TypeScript 5
 - Tailwind CSS 4
 - Vitest and Playwright tooling

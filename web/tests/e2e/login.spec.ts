@@ -81,6 +81,7 @@ test.describe("Login page", () => {
       page.getByRole("button", { name: "Sign in" }).click(),
     ]);
 
-    await expect(page.getByRole("status")).toHaveText("Your account is ready. Sign in to get started.");
+    // `next dev` renders its own role="status" indicator, so match the notice.
+    await expect(page.locator('p[role="status"]')).toHaveText("Your account is ready. Sign in to get started.");
   });
 });
