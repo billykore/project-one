@@ -207,12 +207,19 @@ func TestLoginUseCase_Login_RehashesLegacyPassword(t *testing.T) {
 
 	tests := []struct {
 		name      string
+		replaced  bool
 		updateErr error
-		wantHash  string
-		logLevel  string
+		expectLog func(*mocks.MockLogger)
 	}{
-		{name: "upgrade stored", updateErr: nil, wantHash: upgradedHash, logLevel: "info"},
-		{name: "upgrade failure does not block login", updateErr: problem.ErrRepositoryFailure, wantHash: legacyHash, logLevel: "warn"},
+		{name: "upgrade stored", replaced: true, expectLog: func(l *mocks.MockLogger) {
+			l.EXPECT().Info(gomock.Any(), "password hash upgraded during login", "userID", 7)
+		}},
+		{name: "concurrent password change is kept", replaced: false, expectLog: func(l *mocks.MockLogger) {
+			l.EXPECT().Info(gomock.Any(), "password hash upgrade skipped, password changed during login", "userID", 7)
+		}},
+		{name: "upgrade failure does not block login", updateErr: problem.ErrRepositoryFailure, expectLog: func(l *mocks.MockLogger) {
+			l.EXPECT().Warn(gomock.Any(), "failed to store rehashed password during login", "userID", 7, "error", problem.ErrRepositoryFailure)
+		}},
 	}
 
 	for _, tt := range tests {
@@ -235,17 +242,9 @@ func TestLoginUseCase_Login_RehashesLegacyPassword(t *testing.T) {
 			mockHasher.EXPECT().Verify(gomock.Any(), "password123", legacyHash).Return(nil)
 			mockHasher.EXPECT().NeedsRehash(legacyHash).Return(true)
 			mockHasher.EXPECT().Hash(gomock.Any(), "password123").Return(upgradedHash, nil)
-			mockRepo.EXPECT().UpdateUser(gomock.Any(), gomock.Any()).DoAndReturn(func(_ context.Context, u *domain.User) error {
-				if u.ID != 7 || u.Password != upgradedHash {
-					t.Errorf("UpdateUser() user = %+v, want ID 7 with upgraded hash", u)
-				}
-				return tt.updateErr
-			})
-			if tt.logLevel == "info" {
-				mockLogger.EXPECT().Info(gomock.Any(), "password hash upgraded during login", "userID", 7)
-			} else {
-				mockLogger.EXPECT().Warn(gomock.Any(), "failed to store rehashed password during login", "userID", 7, "error", tt.updateErr)
-			}
+			// Only the hash may be written, and only over the hash that was verified.
+			mockRepo.EXPECT().ReplacePasswordHash(gomock.Any(), 7, legacyHash, upgradedHash).Return(tt.replaced, tt.updateErr)
+			tt.expectLog(mockLogger)
 			mockTokens.EXPECT().GenerateTokens(gomock.Any(), user).Return(accessToken, nil)
 			mockUserTokens.EXPECT().StoreToken(gomock.Any(), gomock.Any()).Return(nil)
 			mockLogger.EXPECT().Info(gomock.Any(), "user logged in successfully", gomock.Any(), gomock.Any())
@@ -257,9 +256,27 @@ func TestLoginUseCase_Login_RehashesLegacyPassword(t *testing.T) {
 			if access == nil || access.Token != "access" {
 				t.Errorf("Login() access = %v, want token %q", access, "access")
 			}
-			if user.Password != tt.wantHash {
-				t.Errorf("user.Password = %q, want %q", user.Password, tt.wantHash)
-			}
 		})
+	}
+}
+
+func TestLoginUseCase_Login_CanceledVerifyIsNotInvalidCredentials(t *testing.T) {
+	ctrl := gomock.NewController(t)
+
+	mockRepo := mocks.NewMockUserRepository(ctrl)
+	mockHasher := mocks.NewMockHasher(ctrl)
+	mockLimiter := mocks.NewMockLoginAttemptLimiter(ctrl)
+	mockLogger := mocks.NewMockLogger(ctrl)
+	svc := NewLoginUseCase(mockRepo, mocks.NewMockTokenService(ctrl), mocks.NewMockTokenRepository(ctrl), mockHasher, mockLimiter, mockLogger)
+
+	user := &domain.User{ID: 1, Email: "user@example.com", Password: "hashed_password"}
+	mockLimiter.EXPECT().Allow(gomock.Any(), "user@example.com").Return(true, time.Duration(0))
+	mockRepo.EXPECT().GetUserByEmail(gomock.Any(), "user@example.com").Return(user, nil)
+	mockHasher.EXPECT().Verify(gomock.Any(), "password123", "hashed_password").Return(context.Canceled)
+	mockLogger.EXPECT().Error(gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).AnyTimes()
+
+	_, err := svc.Login(context.Background(), "user@example.com", "password123")
+	if !errors.Is(err, context.Canceled) || errors.Is(err, domain.ErrInvalidCredentials) {
+		t.Errorf("Login() error = %v, want only %v", err, context.Canceled)
 	}
 }

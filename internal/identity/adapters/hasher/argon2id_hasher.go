@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/billykore/project-one/internal/identity/domain"
@@ -51,10 +52,16 @@ const (
 	maxKeyLength   = 64
 )
 
+// maxBcryptPasswordBytes is the longest password bcrypt can hash. It silently
+// ignores any further bytes when comparing.
+const maxBcryptPasswordBytes = 72
+
 var errMalformedHash = errors.New("malformed password hash")
 
 type argon2idHasher struct {
 	params Argon2idParams
+	// slots bounds concurrent argon2id derivations; each holds params.Memory.
+	slots chan struct{}
 }
 
 // NewArgon2idHasher creates a Hasher that derives new hashes with argon2id
@@ -66,25 +73,35 @@ func NewArgon2idHasher() ports.Hasher {
 }
 
 // NewArgon2idHasherWithParams creates an argon2id Hasher with explicit cost
-// parameters. It panics on parameters outside the accepted bounds.
+// parameters. It panics on parameters outside the accepted bounds. At most
+// GOMAXPROCS derivations run at once, so a burst of requests queues instead of
+// allocating params.Memory each.
 func NewArgon2idHasherWithParams(params Argon2idParams) ports.Hasher {
 	if err := params.validate(); err != nil {
 		panic("NewArgon2idHasherWithParams: " + err.Error())
 	}
-	return &argon2idHasher{params: params}
+	return &argon2idHasher{params: params, slots: make(chan struct{}, runtime.GOMAXPROCS(0))}
 }
 
-func (h *argon2idHasher) Hash(_ context.Context, password string) (string, error) {
+func (h *argon2idHasher) Hash(ctx context.Context, password string) (string, error) {
 	salt := make([]byte, h.params.SaltLength)
 	if _, err := rand.Read(salt); err != nil {
 		return "", fmt.Errorf("generate salt: %w", err)
 	}
-	key := argon2.IDKey([]byte(password), salt, h.params.Iterations, h.params.Memory, h.params.Parallelism, h.params.KeyLength)
+	key, err := h.deriveKey(ctx, password, salt, h.params)
+	if err != nil {
+		return "", err
+	}
 	return encodeArgon2id(h.params, salt, key), nil
 }
 
-func (h *argon2idHasher) Verify(_ context.Context, password, hash string) error {
+func (h *argon2idHasher) Verify(ctx context.Context, password, hash string) error {
 	if isBcryptHash(hash) {
+		// A longer input would match on its first 72 bytes alone, and a rehash
+		// would then lock the user out of their real password.
+		if len(password) > maxBcryptPasswordBytes {
+			return fmt.Errorf("%w: password exceeds the bcrypt limit", domain.ErrInvalidCredentials)
+		}
 		if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)); err != nil {
 			return fmt.Errorf("%w: %v", domain.ErrInvalidCredentials, err)
 		}
@@ -95,11 +112,26 @@ func (h *argon2idHasher) Verify(_ context.Context, password, hash string) error 
 	if err != nil {
 		return fmt.Errorf("%w: %v", domain.ErrInvalidCredentials, err)
 	}
-	candidate := argon2.IDKey([]byte(password), salt, params.Iterations, params.Memory, params.Parallelism, params.KeyLength)
+	candidate, err := h.deriveKey(ctx, password, salt, params)
+	if err != nil {
+		return err
+	}
 	if subtle.ConstantTimeCompare(candidate, key) != 1 {
 		return fmt.Errorf("%w: password mismatch", domain.ErrInvalidCredentials)
 	}
 	return nil
+}
+
+// deriveKey runs argon2id once a slot is free, or returns the context error if
+// ctx ends first.
+func (h *argon2idHasher) deriveKey(ctx context.Context, password string, salt []byte, params Argon2idParams) ([]byte, error) {
+	select {
+	case h.slots <- struct{}{}:
+	case <-ctx.Done():
+		return nil, fmt.Errorf("wait for password hashing slot: %w", ctx.Err())
+	}
+	defer func() { <-h.slots }()
+	return argon2.IDKey([]byte(password), salt, params.Iterations, params.Memory, params.Parallelism, params.KeyLength), nil
 }
 
 func (h *argon2idHasher) NeedsRehash(hash string) bool {

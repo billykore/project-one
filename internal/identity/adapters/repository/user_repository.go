@@ -129,6 +129,20 @@ func (r *userRepository) UpdateUser(ctx context.Context, user *domain.User) erro
 	return nil
 }
 
+// ReplacePasswordHash swaps the password hash if it is still oldHash.
+func (r *userRepository) ReplacePasswordHash(ctx context.Context, userID int, oldHash, newHash string) (bool, error) {
+	result := r.db.WithContext(ctx).Model(&userModel{}).
+		Where("id = ? AND password = ?", userID, oldHash).
+		Updates(map[string]interface{}{
+			"password":   newHash,
+			"updated_at": time.Now(),
+		})
+	if result.Error != nil {
+		return false, fmt.Errorf("%w: %v", problem.ErrRepositoryFailure, result.Error)
+	}
+	return result.RowsAffected > 0, nil
+}
+
 // UpdateProfile updates mutable profile data by the user's stable identifier.
 func (r *userRepository) UpdateProfile(ctx context.Context, user *domain.User) error {
 	result := r.db.WithContext(ctx).Model(&userModel{}).Where("id = ?", user.ID).Updates(map[string]interface{}{

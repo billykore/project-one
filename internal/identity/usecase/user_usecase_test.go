@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/billykore/project-one/internal/identity/domain"
@@ -385,4 +386,19 @@ func TestUserUseCase_SearchUsers(t *testing.T) {
 		assert.ErrorIs(t, err, problem.ErrRepositoryFailure)
 		assert.Nil(t, results)
 	})
+}
+
+func TestUserUseCase_ChangePassword_CanceledVerifyIsNotInvalidCredentials(t *testing.T) {
+	ctrl := gomock.NewController(t)
+	mockRepo := mocks.NewMockUserRepository(ctrl)
+	mockHasher := mocks.NewMockHasher(ctrl)
+	svc := NewUserUseCase(mockRepo, mockHasher, mocks.NewMockUserSearchRepository(ctrl))
+
+	mockRepo.EXPECT().GetUserByID(gomock.Any(), 1).Return(&domain.User{ID: 1, Password: "hashed_password"}, nil)
+	mockHasher.EXPECT().Verify(gomock.Any(), "password123", "hashed_password").Return(context.Canceled)
+
+	err := svc.ChangePassword(context.Background(), 1, "password123", "newpassword123")
+	if !errors.Is(err, context.Canceled) || errors.Is(err, domain.ErrInvalidCredentials) {
+		t.Errorf("ChangePassword() error = %v, want only %v", err, context.Canceled)
+	}
 }

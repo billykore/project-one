@@ -78,6 +78,7 @@ jobs:
       - name: Test
         env:
           FEATURE_FLAGS_TEST_DSN: postgres://project1:project1@localhost:5432/project1_test?sslmode=disable
+          IDENTITY_TEST_DSN: postgres://project1:project1@localhost:5432/project1_test?sslmode=disable
           POSTS_TEST_DSN: postgres://project1:project1@localhost:5432/project1_test?sslmode=disable
           OUTBOX_TEST_DSN: postgres://project1:project1@localhost:5432/project1_test?sslmode=disable
         run: go test -v -race -count=1 ./...

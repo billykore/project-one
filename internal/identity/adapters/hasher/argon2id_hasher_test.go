@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 
 	"github.com/billykore/project-one/internal/identity/domain"
 	"golang.org/x/crypto/bcrypt"
@@ -113,5 +114,86 @@ func TestNewArgon2idHasherWithParams_PanicsOnInvalidParams(t *testing.T) {
 func TestNewArgon2idHasher_DefaultParamsAreValid(t *testing.T) {
 	if err := DefaultArgon2idParams.validate(); err != nil {
 		t.Fatalf("DefaultArgon2idParams invalid: %v", err)
+	}
+}
+
+func TestArgon2idHasher_LegacyBcryptRejectsInputBeyond72Bytes(t *testing.T) {
+	ctx := context.Background()
+	h := NewArgon2idHasherWithParams(fastParams)
+	password := strings.Repeat("a", 72)
+	legacy, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("bcrypt.GenerateFromPassword() error = %v", err)
+	}
+
+	if err := h.Verify(ctx, password, string(legacy)); err != nil {
+		t.Errorf("Verify() with the exact 72-byte password error = %v", err)
+	}
+	// bcrypt ignores bytes past 72, so this would match and then be rehashed.
+	if err := h.Verify(ctx, password+"x", string(legacy)); !errors.Is(err, domain.ErrInvalidCredentials) {
+		t.Errorf("Verify() with a 73-byte password error = %v, want %v", err, domain.ErrInvalidCredentials)
+	}
+}
+
+// derivations lists the operations that must hold a derivation slot.
+func derivations(t *testing.T) map[string]func(context.Context, *argon2idHasher) error {
+	t.Helper()
+	hash, err := NewArgon2idHasherWithParams(fastParams).Hash(context.Background(), "password123")
+	if err != nil {
+		t.Fatalf("Hash() error = %v", err)
+	}
+	return map[string]func(context.Context, *argon2idHasher) error{
+		"hash": func(ctx context.Context, h *argon2idHasher) error {
+			_, err := h.Hash(ctx, "password123")
+			return err
+		},
+		"verify": func(ctx context.Context, h *argon2idHasher) error {
+			return h.Verify(ctx, "password123", hash)
+		},
+	}
+}
+
+func TestArgon2idHasher_WaitsForFreeSlot(t *testing.T) {
+	for name, derive := range derivations(t) {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				h := &argon2idHasher{params: fastParams, slots: make(chan struct{}, 1)}
+				h.slots <- struct{}{}
+
+				done := make(chan error, 1)
+				go func() { done <- derive(context.Background(), h) }()
+				synctest.Wait()
+				if len(done) != 0 {
+					t.Fatal("derivation ran while every slot was taken")
+				}
+
+				<-h.slots
+				if err := <-done; err != nil {
+					t.Errorf("derivation after a slot was freed error = %v", err)
+				}
+				if len(h.slots) != 0 {
+					t.Error("derivation did not release its slot")
+				}
+			})
+		})
+	}
+}
+
+func TestArgon2idHasher_StopsWaitingWhenContextIsCanceled(t *testing.T) {
+	for name, derive := range derivations(t) {
+		t.Run(name, func(t *testing.T) {
+			h := &argon2idHasher{params: fastParams, slots: make(chan struct{}, 1)}
+			h.slots <- struct{}{}
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+
+			err := derive(ctx, h)
+			if !errors.Is(err, context.Canceled) {
+				t.Errorf("error = %v, want %v", err, context.Canceled)
+			}
+			if errors.Is(err, domain.ErrInvalidCredentials) {
+				t.Error("a canceled wait must not be reported as invalid credentials")
+			}
+		})
 	}
 }

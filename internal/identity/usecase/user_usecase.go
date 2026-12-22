@@ -93,6 +93,9 @@ func (s *userUseCase) ChangePassword(ctx context.Context, userID int, oldPasswor
 
 	// 2. Validate current password
 	if err := s.hasher.Verify(ctx, oldPassword, user.Password); err != nil {
+		if isContextError(err) {
+			return fmt.Errorf("verify current password: %w", err)
+		}
 		return domain.ErrInvalidCredentials
 	}
 
