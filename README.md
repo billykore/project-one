@@ -120,7 +120,7 @@ This starts PostgreSQL 17, RabbitMQ 4, the Go API, the Next.js frontend, Prometh
    make compose-up
    ```
 
-   `--build` rebuilds the frontend image only. The `backend` service runs the prebuilt image named in `deployments/compose.yml` (currently `localhost/project-one:sha-d2955e8fa60d`), which must already exist in local Podman storage. `make podman-build` tags images as `localhost/project-one:<tag-or-dev>` and `localhost/project-one:sha-<12-character HEAD>`, so it produces a different tag unless the `image:` line is updated to match.
+   `--build` rebuilds the frontend image only. The `backend` service runs the prebuilt image from `BACKEND_IMAGE` (default `localhost/project-one:latest` in `deployments/compose.yml`), which must already exist in local Podman storage. `make podman-build` tags images as `localhost/project-one:<tag-or-latest>` and `localhost/project-one:sha-<12-character HEAD>`, so pass `BACKEND_IMAGE=localhost/project-one:sha-<12-character HEAD>` (or set it in a root `.env` file) to run a newly built image.
 
 4. Open the services:
 
@@ -222,7 +222,7 @@ See [web/README.md](web/README.md) for frontend routes, rendering boundaries, AP
 | :--- | :--- |
 | `make help` | List documented Make targets |
 | `make build` | Build the backend binary at `build/bin/main` |
-| `make podman-build` | Build the backend image with Podman, tagged `localhost/project-one:<git tag or dev>` and `localhost/project-one:sha-<12-character commit>` |
+| `make podman-build` | Build the backend image with Podman, tagged `localhost/project-one:<git tag or latest>` and `localhost/project-one:sha-<12-character commit>` |
 | `make run` | Build and run the backend |
 | `make test` | Run backend tests with the race detector |
 | `make test-cover` | Run backend tests and write the HTML coverage report |

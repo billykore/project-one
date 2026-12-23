@@ -24,7 +24,7 @@ BUILD_DIR := ./build/bin
 # Container image name (override with IMAGE_NAME=<name>)
 IMAGE_NAME ?= project-one
 COMMIT_SHA := $(shell git rev-parse --short=12 HEAD)
-GIT_TAG := $(shell git describe --tags --exact-match 2>/dev/null || echo "dev")
+GIT_TAG := $(shell git describe --tags --exact-match 2>/dev/null || echo "latest")
 BUILD_DATE := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
 CONTAINER_IMAGE := $(IMAGE_NAME):$(GIT_TAG)
 CONTAINER_IMAGE_SHA := $(IMAGE_NAME):sha-$(COMMIT_SHA)
