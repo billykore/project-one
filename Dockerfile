@@ -2,7 +2,7 @@ FROM docker.io/library/golang:1.27.4-alpine AS builder
 WORKDIR /src
 
 # Build-time metadata, di-inject dari CI dan berkorelasi dengan git tag/sha
-ARG GIT_TAG=dev
+ARG GIT_TAG=latest
 ARG GIT_SHA=unknown
 ARG BUILD_DATE=unknown
 
@@ -23,7 +23,7 @@ RUN CGO_ENABLED=0 go build -trimpath \
 FROM gcr.io/distroless/static-debian12:nonroot
 
 # Re-declare ARG di stage baru karena scope ARG tidak lintas stage
-ARG GIT_TAG=dev
+ARG GIT_TAG=latest
 ARG GIT_SHA=unknown
 ARG BUILD_DATE=unknown
 

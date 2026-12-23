@@ -12,7 +12,7 @@
 | `media-config` | `docker.io/library/alpine:3.22` | None | One-shot: builds the SeaweedFS S3 identity file from the media secret files |
 | `seaweedfs` | `docker.io/chrislusf/seaweedfs:4.53` | None | S3-compatible post-image storage (private to the Compose network) |
 | `media-init` | `docker.io/chrislusf/seaweedfs:4.53` | None | One-shot: creates the private `post-images` bucket |
-| `backend` | Root `Dockerfile` (prebuilt as `localhost/project-one:sha-…`) | `8080` | Go API and notification consumer; health-checked through `/status` |
+| `backend` | Root `Dockerfile` (prebuilt, overridden via `BACKEND_IMAGE`) | `8080` | Go API and notification consumer; health-checked through `/status` |
 | `frontend` | `web/Dockerfile` | `3000` | Next.js standalone server |
 | `prometheus` | `docker.io/prom/prometheus:v3.7.3` | `9090` | Scrapes the API `/metrics` endpoint and stores measurements |
 | `loki` | `docker.io/grafana/loki:3.7.0` | None | Private, seven-day local log store |
@@ -82,7 +82,7 @@ Image bytes live in the `media-data` volume and their metadata in PostgreSQL (`p
 
 ### Backend image
 
-`backend` runs the prebuilt image named in `compose.yml`. Post images need a backend build that contains feature 009. After `make podman-build`, update the `image:` line to the new `localhost/project-one:sha-…` tag, otherwise the stack runs the old code with the new `MEDIA_STORAGE_*` settings.
+`backend` runs the prebuilt image from `BACKEND_IMAGE` (defaulting to `localhost/project-one:latest` in `compose.yml`). Post images need a backend build that contains feature 009. After `make podman-build`, export `BACKEND_IMAGE` (or set it in a root `.env` file) to the new `localhost/project-one:sha-…` tag, otherwise the stack runs the old code with the new `MEDIA_STORAGE_*` settings.
 
 ## Observability
 
@@ -231,6 +231,7 @@ The frontend is served at <http://localhost:3000>, the API at <http://localhost:
 The Compose file supplies backend configuration through environment variables. Override database and RabbitMQ credentials in the invoking shell or in a root `.env` file read by the Compose provider:
 
 ```dotenv
+BACKEND_IMAGE=localhost/project-one:latest
 POSTGRES_DB=project1
 POSTGRES_USER=project1
 POSTGRES_PASSWORD=change-me
